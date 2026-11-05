@@ -31,5 +31,39 @@ The interface does not include board-specific ESP firmware because sensor models
 
 ## Deploy
 
-The site is configured as a Render static site in `render.yaml`. There is no build step or server-side component.
+The site is configured as a Render static site in `render.yaml`. The blueprint also adds a small Node service for private AI, market-data and text-to-speech keys. The dashboard continues to work without that service: the forecast and local farm diary work in the browser, and browser speech remains the voice fallback.
 
+## Added farm workspace
+
+- Town-level weather lookup and a 24-hour rain-probability summary using the Open-Meteo geocoding and forecast APIs. The town entered by the farmer is sent to Open-Meteo; no GPS location is requested. Forecast rain is a probability, not a guarantee.
+- Editable land profile, crop-planning questions, and a per-zone moisture review threshold. The initial 30% threshold is only a starter setting and must be calibrated for the crop, soil, sensor depth and sensor.
+- Selected plant/produce photo screening through the AI service, only after the farmer taps **Analyze selected plant photo**. The result is preliminary and is not a confirmed diagnosis.
+- AGMARKNET/data.gov.in daily mandi price lookup when the official API key and resource ID are configured. Reported wholesale modal prices are not guaranteed farm-gate offers.
+- Government schemes, PMFBY crop-insurance and mKisan official links. Eligibility is never inferred as confirmed.
+- Farm diary, harvest-quality notes, and imported drone-review notes saved in the current browser's local storage. They do not sync to other devices and can be removed in the dashboard.
+- A hologram-style field view in the main dashboard, plus the separate phone display page. Touch, pointer, zoom and rotation controls are supported. A normal motion/PIR sensor cannot provide hand tracking. The view is not a true volumetric hologram.
+- The dashboard can create a private, read-only phone-display link. When the live farm ESP is connected, only sensor and actuator-state readings are relayed through short-lived in-memory service state; the phone view refreshes them. Camera images, drone files, diary notes and location are not shared through this link. Pairing stops if the laptop dashboard closes or the service sleeps.
+- Drone images and videos can be previewed locally. No drone stream, flight control or automated aerial review is connected without the drone's own compatible camera/feed protocol.
+
+## Enable the secure farm-brain service
+
+The static website cannot safely store paid provider keys. In Render, create/sync the Blueprint from this repository so the `agrivision-brain` Node web service is created alongside the existing static site. The service URL is expected to be `https://agrivision-brain.onrender.com`; if Render assigns another URL, save it under **Connection setup → Secure AI & voice service**.
+
+Add provider credentials in the `agrivision-brain` service's **Environment** settings, never in this repository or the website:
+
+- `OPENAI_API_KEY` enables web-grounded farmer questions, crop planning and photo screening through the Responses API. `OPENAI_MODEL` defaults to `gpt-5.4-mini`.
+- `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` enable ElevenLabs speech. The browser still speaks when this is unavailable.
+- `DATA_GOV_API_KEY` and `DATA_GOV_RESOURCE_ID` enable live mandi price lookup from the official daily-price resource.
+- `AGRI_ALLOWED_ORIGINS` can override the default CORS allowlist if the public site hostname changes; provide comma-separated exact origins.
+
+API calls are metered by their providers. The service has simple in-memory request caps (35 AI, 40 speech and 150 market requests per day) to limit accidental use, but they are not account authentication or a guaranteed spending limit. Configure usage limits with the providers. Render's free web service can sleep when idle, so the first request can take longer. A free service does not guarantee uptime.
+
+## ESP hardware and safe irrigation
+
+The dashboard expects the farm controller's HTTPS JSON API described above. Browser pages on the public HTTPS site cannot directly call a typical plain-HTTP ESP address. A secure gateway with CORS, or a local copy on the farm network, is required. This project still has no board-specific firmware, pin mapping or secure ESP bridge because the sensor part numbers, GPIO assignments, relay wiring and working firmware endpoint have not been supplied.
+
+The dashboard never waters automatically. The ESP itself must implement calibrated sensor handling, physical emergency stop, relay/valve interlocks, and a maximum run time; the dashboard also requires an in-page confirmation for pump/valve actions. Do not wire or actuate a pump based only on this page.
+
+## Local storage and sharing
+
+The farm profile, forecast location and diary are saved in browser local storage on that device. They are not a synced database. The AI service receives the question and the farm context when a farmer asks an AI question; a photo is transmitted only after choosing Analyze. Drone media stays in the browser and is not uploaded. The phone pairing service temporarily shares live sensor readings only and is not a permanent data store.

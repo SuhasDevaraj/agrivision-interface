@@ -31,7 +31,7 @@ function formatNumber(value, digits = 0) {
 }
 function setText(id, value) { const node = document.getElementById(id); if (node) node.textContent = value; }
 function safeJson(value) { try { return JSON.parse(value); } catch { return null; } }
-function readEndpoints() { return safeJson(localStorage.getItem('agriEspEndpoints') || '') || {farm:'',lens:'',gesture:''}; }
+function readEndpoints() { return safeJson(localStorage.getItem('agriEspEndpoints') || '') || {farm:'',lens:'',gesture:'',brain:''}; }
 function endpointFor(role) { return (readEndpoints()[role] || '').trim().replace(/\/+$/, ''); }
 function showDate() {
   const now = new Date();
@@ -62,15 +62,20 @@ function updateMetricView() {
   drawChart();
 }
 function updateAdvice() {
+  const threshold = window.moistureReviewThreshold ? window.moistureReviewThreshold() : 30;
   const low = [];
-  if (Number(farmData.moistureA) < 30) low.push('Zone A');
-  if (Number(farmData.moistureB) < 30) low.push('Zone B');
+  if (Number(farmData.moistureA) < threshold) low.push('Zone A');
+  if (Number(farmData.moistureB) < threshold) low.push('Zone B');
   if (low.length) {
     setText('adviceTitle', 'Review ' + low.join(' and ') + ' before watering');
-    setText('adviceText', (roleState.farm ? 'Live soil readings are below 30% in ' : 'Sample soil readings are below 30% in ') + low.join(' and ') + '. Rain forecast is not connected; check local weather before deciding.');
+    setText('adviceText', (roleState.farm ? 'Live soil readings are below ' : 'Sample soil readings are below ') + threshold + '% in ' + low.join(' and ') + '. Check local forecast and field conditions before deciding.');
   } else {
     setText('adviceTitle', 'Soil moisture is above the review point');
-    setText('adviceText', (roleState.farm ? 'Both live zones' : 'Both sample zones') + ' are at or above 30%. Rain forecast is not connected.');
+    setText('adviceText', (roleState.farm ? 'Both live zones' : 'Both sample zones') + ' are at or above the configured review point. Check the forecast and field conditions before watering.');
+  }
+  if (window.forecastWateringHint) {
+    const forecastHint = window.forecastWateringHint();
+    if (forecastHint) setText('adviceText', ($('#adviceText').textContent + ' ' + forecastHint).trim());
   }
 }
 function updateValves() {
@@ -252,6 +257,7 @@ function openSettings() {
   $('#farmEndpoint').value = saved.farm || '';
   $('#lensEndpoint').value = saved.lens || '';
   $('#gestureEndpoint').value = saved.gesture || '';
+  $('#brainEndpoint').value = saved.brain || '';
   $('#deviceDialog').showModal();
 }
 $('#openDeviceSettings').addEventListener('click', openSettings);
@@ -263,10 +269,11 @@ $('#connectionForm').addEventListener('submit', async event => {
   const endpoints = {
     farm:$('#farmEndpoint').value.trim(),
     lens:$('#lensEndpoint').value.trim(),
-    gesture:$('#gestureEndpoint').value.trim()
+    gesture:$('#gestureEndpoint').value.trim(),
+    brain:$('#brainEndpoint').value.trim()
   };
   try {
-    for (const value of Object.values(endpoints)) if (value && !/^https?:\/\//i.test(value)) throw new Error('Controller addresses must start with https:// or http://.');
+    for (const value of Object.values(endpoints)) if (value && !/^https?:\/\//i.test(value)) throw new Error('Service addresses must start with https:// or http://.');
     localStorage.setItem('agriEspEndpoints', JSON.stringify(endpoints));
     $('#deviceDialog').close();
     beginPolling();
@@ -276,6 +283,7 @@ $('#connectionForm').addEventListener('submit', async event => {
 $('#forgetEndpoints').addEventListener('click', () => {
   localStorage.removeItem('agriEspEndpoints');
   $('#farmEndpoint').value = ''; $('#lensEndpoint').value = ''; $('#gestureEndpoint').value = '';
+  $('#brainEndpoint').value = '';
   roleState.farm = roleState.lens = roleState.gesture = false;
   setRoleBadge('farm','NOT CONNECTED',false); setRoleBadge('lens','BROWSER AUDIO',false); setRoleBadge('gesture','NOT CONNECTED',false);
   if (pollingTimer) clearInterval(pollingTimer);
@@ -325,19 +333,25 @@ function answerQuestion(question) {
   if (q.includes('soil temperature') || q.includes('root temperature')) answer = origin + 'soil temperature is ' + formatNumber(farmData.soilTemperatureC,1) + ' degrees Celsius.';
   else if (q.includes('room temperature') || q.includes('air temperature')) answer = origin + 'room temperature is ' + formatNumber(farmData.roomTemperatureC,1) + ' degrees Celsius.';
   else if (q.includes('light') || q.includes('lux')) answer = origin + 'the light sensor reads ' + formatNumber(farmData.lightLux) + ' lux.';
-  else if (q.includes('rain')) answer = origin + (farmData.raining ? 'the rain sensor is detecting rain.' : 'the rain sensor is dry.') + ' A weather forecast is not connected.';
+  else if (q.includes('rain')) answer = origin + (farmData.raining ? 'the rain sensor is detecting rain.' : 'the rain sensor is dry.') + (window.forecastWateringHint ? ' ' + window.forecastWateringHint() : ' Set your farm town in Weather for a forecast.');
   else if (q.includes('moisture') || q.includes('soil water')) answer = origin + 'Zone A is ' + formatNumber(farmData.moistureA) + ' percent and Zone B is ' + formatNumber(farmData.moistureB) + ' percent.';
   else if (q.includes('water') || q.includes('irrigat')) {
     const low = [];
     if (farmData.moistureA < 30) low.push('Zone A');
     if (farmData.moistureB < 30) low.push('Zone B');
-    answer = origin + (low.length ? low.join(' and ') + ' are below the 30 percent review point. ' : 'both zones are above the 30 percent review point. ') + 'The rain sensor is ' + (farmData.raining ? 'wet' : 'dry') + ', but a forecast is not connected. Check local weather before watering. I have not opened any valves.';
+    const threshold = window.moistureReviewThreshold ? window.moistureReviewThreshold() : 30;
+    answer = origin + (low.length ? low.join(' and ') + ' are below the ' + threshold + ' percent review point. ' : 'both zones are above the ' + threshold + ' percent review point. ') + 'The rain sensor is ' + (farmData.raining ? 'wet' : 'dry') + '. ' + (window.forecastWateringHint ? window.forecastWateringHint() : 'Set your farm town in Weather for a forecast.') + ' I have not opened any valves.';
   } else if (q.includes('plant') || q.includes('disease') || q.includes('crop')) answer = 'Plant image review can capture and show a photo locally. An AI crop analysis service is not connected yet, so I cannot identify disease or crop quality.';
   else answer = 'I can report soil moisture, soil and room temperature, light, rain status, and irrigation state. Live answers need the farm ESP connection; crop analysis, forecast, market data and government services are not connected.';
   setText('responseText', answer);
   setText('voicePrompt', question);
   setText('voiceStatus', roleState.farm ? 'ANSWERED FROM LIVE SENSORS' : 'ANSWERED FROM SAMPLE DATA');
-  speak(answer);
+  const sensorQuestion = /soil temperature|root temperature|room temperature|air temperature|\blight\b|\blux\b|\brain sensor|is it raining|\bmoisture\b|soil water|\bvalve\b|\bpump\b|\bwater\b|irrigat/i.test(question);
+  if (!sensorQuestion && window.askFarmBrain) {
+    setText('voiceStatus','ASKING AGRIVISION FARM BRAIN');
+    setText('responseText','Checking the configured farm brain and current sources…');
+    window.askFarmBrain(question, {target:'assistant'});
+  } else speak(answer);
   return answer;
 }
 $('#askForm').addEventListener('submit', event => {
@@ -350,6 +364,13 @@ $('#askForm').addEventListener('submit', event => {
 $$('[data-question]').forEach(button => button.addEventListener('click', () => answerQuestion(button.dataset.question)));
 $('#jumpAssistant').addEventListener('click', () => $('#assistant').scrollIntoView({behavior:'smooth',block:'center'}));
 function speak(text) {
+  if (window.speakFarmReply && window.speakFarmReply(text, () => speakInBrowser(text))) {
+    setText('speakerStatus','Preparing AgriVision voice on this device');
+    return;
+  }
+  speakInBrowser(text);
+}
+function speakInBrowser(text) {
   if (!('speechSynthesis' in window)) { setText('speakerStatus','Speech output is not available in this browser'); return; }
   window.speechSynthesis.cancel();
   const utterance = new SpeechSynthesisUtterance(text);
@@ -510,4 +531,3 @@ showDate();
 updateMetricView();
 updateConnectionView();
 beginPolling();
-

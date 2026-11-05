@@ -4,3 +4,23 @@ services:
     runtime: static
     buildCommand: "echo 'Static HTML/CSS/JS site - no build step'"
     staticPublishPath: .
+  - type: web
+    name: agrivision-brain
+    runtime: node
+    plan: free
+    buildCommand: "npm install --omit=dev"
+    startCommand: "npm start"
+    healthCheckPath: /health
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-5.4-mini
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
+        sync: false
+      - key: DATA_GOV_API_KEY
+        sync: false
+      - key: DATA_GOV_RESOURCE_ID
+        sync: false

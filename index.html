@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="features.css">
 </head>
 <body class="dashboard-page">
 <div class="app-shell">
@@ -20,10 +21,17 @@
     <nav class="main-nav" aria-label="Main navigation">
       <a class="nav-link active" href="#overview"><span>▦</span>Overview</a>
       <a class="nav-link" href="#field"><span>⌖</span>Field view</a>
+      <a class="nav-link" href="#weather"><span>☼</span>Weather</a>
+      <a class="nav-link" href="#planning"><span>✣</span>Crop planning</a>
+      <a class="nav-link" href="#crop-health"><span>✿</span>Crop health</a>
       <a class="nav-link" href="#sensors"><span>⌁</span>Sensor trends</a>
       <a class="nav-link" href="#irrigation"><span>◉</span>Irrigation</a>
+      <a class="nav-link" href="#market"><span>₹</span>Market & support</a>
+      <a class="nav-link" href="#memory"><span>▤</span>Farm memory</a>
+      <a class="nav-link" href="#drone"><span>⌁</span>Drone review</a>
       <a class="nav-link" href="#assistant"><span>◌</span>Voice assistant</a>
-      <a class="nav-link" href="hologram.html"><span>◈</span>Phone display</a>
+      <button class="nav-link nav-button" id="holoNavButton"><span>◈</span>Hologram view</button>
+      <a class="nav-link" href="hologram.html"><span>▣</span>Phone display</a>
     </nav>
     <div class="nav-label system-label">SYSTEM</div>
     <nav class="main-nav" aria-label="System navigation">
@@ -43,7 +51,14 @@
 
     <section class="page-heading">
       <div><div class="eyebrow"><span class="pulse-dot"></span> FARM OPERATIONS · <span id="todayLabel">TODAY</span></div><h1>Good morning, Vijay <span>✳</span></h1><p>Your farm at a glance. Live data appears when your ESP controllers connect.</p></div>
-      <div class="heading-actions"><div class="weather-chip"><span>☼</span><b>28°C</b><small>weather source not connected</small></div><button class="accent-button" id="jumpAssistant"><span>◌</span> Ask AgriVision</button></div>
+      <div class="heading-actions"><div class="weather-chip"><span>☼</span><b id="weatherTemp">--°</b><small id="weatherSummary">Set farm location</small></div><button class="accent-button" id="jumpAssistant"><span>◌</span> Ask AgriVision</button><button class="outline-button holo-launch" id="holoOpen">◈ &nbsp; Hologram view</button></div>
+    </section>
+
+    <section class="surface weather-panel" id="weather">
+      <div class="surface-heading"><div><div class="eyebrow">LOCAL FORECAST</div><h2>Weather & watering window</h2></div><span class="service-pill" id="weatherState">LOCATION NEEDED</span></div>
+      <form class="weather-form" id="weatherForm"><label for="farmLocation">Farm town or village</label><input id="farmLocation" placeholder="e.g. Mysuru, Karnataka" autocomplete="address-level2"><button class="accent-button compact" type="submit">Get local forecast</button><button class="outline-button compact" type="button" id="weatherReload">Refresh</button></form>
+      <div class="weather-details"><div><span>Today</span><b id="weatherToday">—</b></div><div><span>Rain next 24h</span><b id="rainNext24">—</b></div><div><span>Next likely rain</span><b id="nextRainTime">—</b></div><div><span>Forecast source</span><b>Open-Meteo</b></div></div>
+      <p class="fine-print" id="weatherUpdated">Enter a place to load a public forecast. Forecasts are estimates; check local conditions before irrigation.</p>
     </section>
 
     <section class="metric-grid" id="sensors" aria-label="Farm sensor readings">
@@ -65,17 +80,81 @@
           <div class="camera-empty hidden" id="cameraEmpty"><span>⌖</span><b>Camera preview</b><small>Open this dashboard on your phone to use its camera, or take a photo below.</small></div>
           <div class="viewport-controls"><button id="zoomIn" aria-label="Zoom in">＋</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="fitView" aria-label="Reset view">⤢</button></div>
         </div>
-        <div class="field-actions"><div class="capture-copy"><b id="captureStatus">Camera is off</b><small>Phone camera works when this page is open on your phone. Captures stay on this device.</small></div><div class="capture-buttons"><button class="outline-button" id="startCamera">Open camera</button><button class="accent-button compact" id="phoneCameraButton">Take photo</button><input id="phoneCameraInput" type="file" accept="image/*" capture="environment" class="visually-hidden"></div></div>
+        <div class="field-actions"><div class="capture-copy"><b id="captureStatus">Camera is off</b><small>Use the phone camera or laptop webcam. Captures stay on this device until you choose Analyze.</small></div><div class="capture-buttons"><button class="outline-button" id="startCamera">Open camera</button><button class="accent-button compact" id="phoneCameraButton">Take photo</button><input id="phoneCameraInput" type="file" accept="image/*" capture="environment" class="visually-hidden"></div></div>
+        <div class="image-analysis-row"><button class="outline-button" id="analyzePhoto" disabled>✿ &nbsp; Analyze selected plant photo</button><span id="photoAnalysisState">Photo review uses AI only after you choose Analyze.</span></div>
+        <div class="analysis-result hidden" id="photoAnalysisResult" aria-live="polite"></div>
       </article>
 
       <article class="surface assistant-panel" id="assistant">
         <div class="surface-heading"><div><div class="eyebrow">FARM COPILOT</div><h2>Ask AgriVision</h2></div><span class="assistant-mark">✳</span></div>
         <div class="voice-stage"><div class="voice-orb" id="voiceOrb"><span>✳</span><i></i></div><div class="voice-status" id="voiceStatus">READY WHEN YOU ARE</div><div class="voice-prompt" id="voicePrompt">Tap the mic to ask about your farm</div><button class="mic-button" id="micButton" aria-label="Start voice input">◖</button></div>
         <div class="speaker-row"><span class="speaker-icon">◖))</span><span><b>Laptop speaker</b><small id="speakerStatus">Voice replies use this device</small></span><button id="testSpeaker">Test audio</button></div>
-        <div class="assistant-response" id="assistantResponse"><span class="response-icon">✳</span><div><b>AgriVision</b><p id="responseText">Ask for a reading or a watering check. Answers use the connected sensors, or are marked as sample data.</p></div></div>
+        <div class="assistant-response" id="assistantResponse"><span class="response-icon">✳</span><div><b>AgriVision</b><p id="responseText">Ask for a reading or a watering check. Sensor readings are answered locally; wider farm questions use the secure AI service when it is configured.</p></div></div>
         <div class="quick-questions"><button data-question="What is the soil temperature?">Soil temperature</button><button data-question="Should I water today?">Watering check</button></div>
         <form class="ask-form" id="askForm"><input id="askInput" placeholder="Ask about your farm…" autocomplete="off"><button aria-label="Send question">↑</button></form>
-        <p class="voice-privacy">Voice starts only when you tap. Browser microphone permission may be required; there is no always-listening wake word.</p>
+        <p class="voice-privacy">Voice starts only when you tap; there is no always-listening wake word. When AI is enabled, your question and current farm context go to the AI provider. A photo is sent only after you tap Analyze. Browser microphone and laptop speakers work as fallbacks.</p>
+      </article>
+    </section>
+
+    <section class="surface crop-health-panel" id="crop-health">
+      <div class="surface-heading"><div><div class="eyebrow">CROP HEALTH & QUALITY</div><h2>Plant check</h2></div><span class="service-pill">PHOTO REVIEW</span></div>
+      <p class="section-copy">Take or choose a clear photo of a plant, leaf, pest, or harvested produce, then choose Analyze above. Results are a first-pass screening, not a confirmed diagnosis or pesticide prescription.</p>
+      <div class="health-guidance"><span>✦</span><p><b>For a more useful review</b><br>Include the whole plant and a close-up of the affected area. Add crop name and when the symptoms began in your question to AgriVision.</p></div>
+      <a class="source-link" href="https://icar.org.in/" target="_blank" rel="noopener">Find an ICAR research or extension center ↗</a>
+    </section>
+
+    <section class="feature-grid extended-grid" id="planning">
+      <article class="surface planning-panel">
+        <div class="surface-heading"><div><div class="eyebrow">SEASON & LAND PROFILE</div><h2>Crop planning</h2></div><span class="service-pill" id="planServiceState">READY</span></div>
+        <p class="section-copy">Save your farm details, then ask the farm brain to compare crop fit using your soil test, weather and sensor readings.</p>
+        <form class="feature-form" id="cropPlanForm">
+          <label>Crop you are considering<input id="planCrop" placeholder="e.g. tomato, ragi, paddy" required></label>
+          <div class="form-two"><label>Area<input id="planArea" type="number" min="0" step="0.1" placeholder="Area"></label><label>Unit<select id="planAreaUnit"><option>acre</option><option>hectare</option></select></label></div>
+          <div class="form-two"><label>Soil type<input id="planSoil" placeholder="e.g. red loam"></label><label>Soil pH<input id="planPh" type="number" min="0" max="14" step="0.1" placeholder="Optional"></label></div>
+          <label>Moisture review point (%)<input id="moistureThreshold" type="number" min="1" max="99" step="1" value="30"><small class="field-help">Starter value only. Calibrate for your crop, soil and sensor depth.</small></label>
+          <label>Soil test notes / season<input id="soilNotes" placeholder="Paste soil test or add season details"></label>
+          <button class="accent-button compact" type="submit">Build crop plan</button>
+        </form>
+        <div class="analysis-result" id="cropPlanResult" aria-live="polite">A saved land profile helps the assistant give more relevant answers.</div>
+      </article>
+
+      <article class="surface planning-panel">
+        <div class="surface-heading"><div><div class="eyebrow">FIELD ZONES</div><h2>Irrigation review</h2></div><span class="service-pill">MANUAL APPROVAL</span></div>
+        <p class="section-copy">The dashboard checks both moisture readings against a review point and compares the local rain forecast. It never starts watering by itself.</p>
+        <div class="zone-review-list"><div><i class="zone-color"></i><span><b>Zone A</b><small id="zoneReviewA">Waiting for sensor readings</small></span><strong id="zoneStatusA">—</strong></div><div><i class="zone-color color-b"></i><span><b>Zone B</b><small id="zoneReviewB">Waiting for sensor readings</small></span><strong id="zoneStatusB">—</strong></div></div>
+        <div class="health-guidance"><span>ⓘ</span><p>Rain forecasts can be wrong. Confirm soil and field conditions before opening a valve. Sensor thresholds depend on crop, soil, depth and calibration.</p></div>
+      </article>
+    </section>
+
+    <section class="feature-grid extended-grid">
+      <article class="surface market-panel" id="market">
+        <div class="surface-heading"><div><div class="eyebrow">MARKET & PRODUCE QUALITY</div><h2>Mandi prices</h2></div><span class="service-pill" id="marketState">OFFICIAL DATA SOURCE</span></div>
+        <form class="feature-form market-form" id="marketForm"><label>Commodity<input id="marketCrop" placeholder="e.g. tomato" required></label><div class="form-two"><label>State<input id="marketStateInput" placeholder="e.g. Karnataka"></label><label>District<input id="marketDistrict" placeholder="Optional"></label></div><button class="outline-button compact" type="submit">Check latest mandi data</button></form>
+        <div class="analysis-result" id="marketResult">Price reports vary by market, variety and date. No price is shown until the official feed responds.</div>
+        <a class="source-link" href="https://www.data.gov.in/catalog/current-daily-price-various-commodities-various-markets-mandi" target="_blank" rel="noopener">Official AGMARKNET mandi-price dataset ↗</a>
+        <div class="quality-row"><b>Harvest quality notes</b><input id="qualityNote" placeholder="Grade, size, damage, moisture or storage notes"><button class="outline-button compact" id="saveQuality" type="button">Save to farm memory</button></div>
+      </article>
+      <article class="surface support-panel">
+        <div class="surface-heading"><div><div class="eyebrow">FARMER SUPPORT</div><h2>Schemes & insurance</h2></div><span class="service-pill">OFFICIAL LINKS</span></div>
+        <p class="section-copy">Eligibility changes by state, crop, season and application window. Check the official notice before relying on a benefit.</p>
+        <form class="feature-form" id="schemeForm"><div class="form-two"><label>State / district<input id="schemePlace" placeholder="e.g. Karnataka, Mysuru"></label><label>Crop<input id="schemeCrop" placeholder="Crop"></label></div><button class="outline-button compact" type="submit">Ask about current support</button></form>
+        <div class="analysis-result" id="schemeResult">AI web lookup is available when the secure farm-brain service is configured. These government pages are available now.</div>
+        <div class="official-links"><a href="https://www.india.gov.in/my-government/schemes" target="_blank" rel="noopener">India.gov scheme directory ↗</a><a href="https://pmfby.gov.in/" target="_blank" rel="noopener">Pradhan Mantri Fasal Bima Yojana ↗</a><a href="https://mkisan.gov.in/" target="_blank" rel="noopener">mKisan advisories ↗</a></div>
+      </article>
+    </section>
+
+    <section class="feature-grid extended-grid">
+      <article class="surface memory-panel" id="memory">
+        <div class="surface-heading"><div><div class="eyebrow">PRIVATE TO THIS BROWSER</div><h2>Farm & daily memory</h2></div><span class="service-pill">SAVED ON DEVICE</span></div>
+        <form class="feature-form" id="memoryForm"><div class="form-two"><label>Entry type<select id="memoryType"><option>Field observation</option><option>Irrigation</option><option>Plant health</option><option>Harvest</option><option>Expense</option><option>Reminder</option></select></label><label>Date<input id="memoryDate" type="date"></label></div><label>What happened?<textarea id="memoryText" rows="3" placeholder="Add a note, activity or reminder…" required></textarea></label><button class="accent-button compact" type="submit">Save farm note</button></form>
+        <div class="memory-list" id="memoryList" aria-live="polite"></div>
+      </article>
+      <article class="surface drone-panel" id="drone">
+        <div class="surface-heading"><div><div class="eyebrow">AERIAL FIELD REVIEW</div><h2>Drone review</h2></div><span class="service-pill">IMPORT CAPTURE</span></div>
+        <p class="section-copy">There is no drone controller or video feed connected yet. Import an image/video captured by your drone to review it here and save a note.</p>
+        <label class="drone-drop" for="droneInput"><span>↥</span><b>Choose drone image or video</b><small>Stays on this device · nothing uploads</small><input id="droneInput" type="file" accept="image/*,video/*"></label>
+        <div class="drone-preview hidden" id="dronePreview"></div>
+        <form class="feature-form" id="droneNoteForm"><label>Flight or review note<textarea id="droneNote" rows="2" placeholder="Field, date, area checked, anything unusual…"></textarea></label><button class="outline-button compact" type="submit">Save drone review note</button></form>
       </article>
     </section>
 
@@ -122,12 +201,21 @@
       <label><span><b>Farm controller</b><small>ESP32-S3 · sensors, pump and two valves</small></span><input id="farmEndpoint" type="url" placeholder="https://your-secure-farm-bridge.example" autocomplete="url"></label>
       <label><span><b>Lens & voice ESP</b><small>Microphone, speaker and motion status</small></span><input id="lensEndpoint" type="url" placeholder="https://your-secure-voice-bridge.example" autocomplete="url"></label>
       <label><span><b>Motion / gesture ESP</b><small>Motion sensor status</small></span><input id="gestureEndpoint" type="url" placeholder="https://your-secure-motion-bridge.example" autocomplete="url"></label>
-      <div class="connection-info"><b>Connection requirement</b><p>The public website uses HTTPS. Browsers block plain <code>http://192.168…</code> ESP addresses from this page. Use a secure HTTPS gateway with CORS enabled, or a locally hosted dashboard on the same farm network. The ESP firmware must implement the API described in the project README.</p></div>
+      <label><span><b>Secure AI & voice service (optional)</b><small>Keep provider keys on the service; never paste a secret key here</small></span><input id="brainEndpoint" type="url" placeholder="Uses the AgriVision service if available" autocomplete="url"></label>
+      <div class="connection-info"><b>Connection requirement</b><p>The public website uses HTTPS. Browsers block plain <code>http://192.168…</code> ESP addresses from this page. Use a secure HTTPS gateway with CORS enabled, or a locally hosted dashboard on the same farm network. The ESP firmware must implement the API described in the project README. AI, market-data and ElevenLabs features also need private keys saved as service settings; keys never belong in this browser.</p></div>
       <div class="dialog-actions"><button type="button" class="outline-button" id="forgetEndpoints">Clear addresses</button><span></span><button type="button" class="outline-button" id="cancelSettings">Cancel</button><button class="accent-button" type="submit">Save & connect</button></div>
     </form>
   </div>
 </dialog>
+<section class="holo-overlay hidden" id="holoOverlay" role="dialog" aria-modal="true" aria-labelledby="holoTitle">
+  <header class="holo-overlay-top"><a class="brand" href="#overview"><span class="brand-mark">A</span><span class="brand-name">AgriVision<small>FIELD DISPLAY</small></span></a><div><span class="service-pill">HOLOGRAM-STYLE VIEW</span><button class="outline-button compact" id="sharePhoneDisplay">Pair phone display</button><button class="dialog-close" id="holoClose" aria-label="Close hologram view">×</button></div></header>
+  <div class="holo-overlay-content"><div class="eyebrow">GREEN VALLEY · FARM OVERVIEW</div><h2 id="holoTitle">Explore your field</h2><p class="section-copy">Drag to pan · Pinch or use buttons to zoom · Rotate the field view</p>
+    <div class="holo-stage" id="holoStage"><div class="holo-scene" id="holoScene"><div class="holo-sky"></div><img class="holo-photo hidden" id="holoPhoto" alt="Locally selected field image in hologram view"><div class="holo-fieldbed"><div class="holo-row"></div><div class="holo-row"></div><div class="holo-row"></div><div class="holo-row"></div><div class="holo-row"></div><div class="holo-row"></div><div class="holo-row"></div><div class="holo-row"></div></div><div class="holo-road"></div><div class="holo-zone holo-zone-a"><small>ZONE A · NORTH</small><b id="holoMoistureA">38%</b><span>Soil moisture</span></div><div class="holo-zone holo-zone-b"><small>ZONE B · SOUTH</small><b id="holoMoistureB">29%</b><span>Soil moisture</span></div><div class="holo-live-tag">FIELD VIEW <span id="holoFeedLabel">Illustrative map</span></div></div><div class="holo-controls"><button id="holoRotateLeft" aria-label="Rotate left">↶</button><button id="holoRotateRight" aria-label="Rotate right">↷</button><button id="holoZoomOut" aria-label="Zoom out">−</button><button id="holoZoomIn" aria-label="Zoom in">＋</button><button id="holoReset" aria-label="Reset hologram view">⌖</button></div></div>
+    <p class="fine-print">This is a hologram-style 2D display for the phone/acrylic setup, not a true volumetric hologram. It responds to touch and pointer controls. The PIR motion sensor reports movement only; image rotation and gesture control need an IMU or camera-based hand-tracking hardware.</p>
+  </div>
+</section>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
+<script src="farm-features.js"></script>
 </body>
 </html>
