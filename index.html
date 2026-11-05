@@ -1,41 +1,133 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f5f6f1"><title>AgriVision · Farm intelligence</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101713">
+  <meta name="description" content="AgriVision farm operations dashboard for ESP32 sensor monitoring, irrigation, field capture and voice assistance.">
+  <title>AgriVision · Farm operations</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="dashboard-page">
 <div class="app-shell">
   <aside class="sidebar">
-    <a class="brand" href="#overview"><span class="brand-mark">a</span><span>agrivision<span class="brand-ai">AI</span><small>FARM INTELLIGENCE</small></span></a>
-    <div class="farm-switch"><span class="farm-icon">⌂</span><span><small>YOUR FARM</small><b>Green Valley Farm</b></span><span class="chevron">⌄</span></div>
-    <div class="nav-label">WORKSPACE</div>
-    <nav><a class="nav-item active" href="#overview"><i>▦</i>Overview</a><a class="nav-item" href="#sensors"><i>⌁</i>Live sensors <span class="nav-dot"></span></a><a class="nav-item" href="#irrigation"><i>♧</i>Irrigation</a><a class="nav-item" href="workspace.html#fields"><i>◉</i>Field details</a><a class="nav-item" href="workspace.html#crop"><i>✳</i>Crop analysis</a><a class="nav-item" href="workspace.html#services"><i>₹</i>Market & services</a><a class="nav-item" href="workspace.html#records"><i>▤</i>Farm records</a></nav>
-    <div class="nav-label lower-label">SYSTEM</div><nav><a class="nav-item" href="#devices"><i>◈</i>Devices</a><a class="nav-item" href="workspace.html#assistant"><i>◌</i>Assistant & memory</a><a class="nav-item" href="workspace.html#visual"><i>◉</i>Visual workspace</a></nav>
-    <div class="sidebar-bottom"><div class="weather-mini"><span class="sun">☼</span><span><b>28°</b><small>Partly cloudy</small></span><span class="weather-rain">Rain 20%</span></div><div class="profile"><div class="avatar">VK</div><span><b>Vijay Kumar</b><small>Farm owner</small></span><button aria-label="Profile options">···</button></div></div>
+    <a class="brand" href="#overview" aria-label="AgriVision home"><span class="brand-mark">A</span><span class="brand-name">AgriVision<small>FARM INTELLIGENCE</small></span></a>
+    <div class="farm-switch"><span class="farm-glyph">⌂</span><span><small>YOUR FARM</small><b>Green Valley</b></span><span class="chevron">⌄</span></div>
+    <div class="nav-label">OPERATIONS</div>
+    <nav class="main-nav" aria-label="Main navigation">
+      <a class="nav-link active" href="#overview"><span>▦</span>Overview</a>
+      <a class="nav-link" href="#field"><span>⌖</span>Field view</a>
+      <a class="nav-link" href="#sensors"><span>⌁</span>Sensor trends</a>
+      <a class="nav-link" href="#irrigation"><span>◉</span>Irrigation</a>
+      <a class="nav-link" href="#assistant"><span>◌</span>Voice assistant</a>
+      <a class="nav-link" href="hologram.html"><span>◈</span>Phone display</a>
+    </nav>
+    <div class="nav-label system-label">SYSTEM</div>
+    <nav class="main-nav" aria-label="System navigation">
+      <a class="nav-link" href="#devices"><span>◇</span>ESP devices</a>
+      <button class="nav-link nav-button" id="openDeviceSettings"><span>⚙</span>Connection setup</button>
+    </nav>
+    <div class="sidebar-spacer"></div>
+    <div class="sidebar-connection"><span class="connection-light" id="sidebarConnectionDot"></span><div><b id="sidebarConnection">Demo mode</b><small>Controller status</small></div><button id="sidebarRefresh" aria-label="Refresh ESP connections">↻</button></div>
+    <div class="profile-row"><span class="profile-avatar">VK</span><span><b>Vijay Kumar</b><small>Farm owner</small></span><button aria-label="Profile menu">···</button></div>
   </aside>
-  <main class="main">
-    <header class="topbar"><div class="crumb">Green Valley Farm <span>/</span> Overview</div><div class="top-actions"><span class="demo-pill"><span></span> DEMO DATA</span><button class="icon-btn" aria-label="Notifications">♧<em></em></button><button class="help-btn">Help & support</button></div></header>
-    <section class="welcome" id="overview"><div><div class="eyebrow"><span class="live-dot"></span> THURSDAY, NOVEMBER 5, 2026 <span class="weather-inline">☀ &nbsp; 28°C &nbsp; · &nbsp; Rain chance 20%</span></div><h1>Good morning, Vijay <span>✳</span></h1><p>Here’s what’s happening across your farm today.</p></div><button class="primary-btn" onclick="document.querySelector('#assistant').scrollIntoView({behavior:'smooth'})"><span>＋</span> Ask AgriVision</button></section>
-    <section class="stats-grid" id="sensors">
-      <article class="stat-card"><div class="stat-head"><span>Soil moisture</span><span class="stat-icon mint">⌁</span></div><div class="stat-value">34<span>%</span><b class="trend down">↓ 6%</b></div><div class="dual-bar"><span style="width:38%"></span><span style="width:29%"></span></div><div class="stat-foot"><span><i class="zone-dot"></i> Zone A <b>38%</b></span><span><i class="zone-dot z2"></i> Zone B <b>29%</b></span></div></article>
-      <article class="stat-card"><div class="stat-head"><span>Soil temperature</span><span class="stat-icon peach">♨</span></div><div class="stat-value">22.4<span>°C</span><b class="trend neutral">↔ 0.3°</b></div><div class="sparkline"><svg viewBox="0 0 220 40" preserveAspectRatio="none"><path d="M0 29 C22 24 23 19 44 23 S72 29 90 18 S116 22 137 14 S164 20 180 12 S201 15 220 7"/></svg></div><div class="stat-foot muted">Stable · Last hour</div></article>
-      <article class="stat-card"><div class="stat-head"><span>Room temperature</span><span class="stat-icon gold">☼</span></div><div class="stat-value">27.8<span>°C</span><b class="trend up">↑ 1.2°</b></div><div class="stat-foot room-foot"><span>Light level</span><b>8,240 lux</b><span class="sunny">●</span></div></article>
-      <article class="stat-card"><div class="stat-head"><span>Rain sensor</span><span class="stat-icon blue">☂</span></div><div class="stat-value">Dry<b class="trend neutral">No rain detected</b></div><div class="rain-line"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div><div class="stat-foot muted">Forecast next 24h <b>20% chance</b></div></article>
+
+  <main class="main" id="overview">
+    <header class="topbar">
+      <div class="breadcrumbs"><span>Green Valley Farm</span><i>/</i><b>Operations center</b></div>
+      <div class="top-actions"><span class="data-state" id="dataState"><i></i>SAMPLE DATA</span><span class="top-date" id="currentDate"></span><button class="round-btn" id="refreshButton" title="Refresh sensors" aria-label="Refresh sensors">↻</button><button class="settings-btn" id="topDeviceSettings">⚙ <span>Devices</span></button></div>
+    </header>
+
+    <section class="page-heading">
+      <div><div class="eyebrow"><span class="pulse-dot"></span> FARM OPERATIONS · <span id="todayLabel">TODAY</span></div><h1>Good morning, Vijay <span>✳</span></h1><p>Your farm at a glance. Live data appears when your ESP controllers connect.</p></div>
+      <div class="heading-actions"><div class="weather-chip"><span>☼</span><b>28°C</b><small>weather source not connected</small></div><button class="accent-button" id="jumpAssistant"><span>◌</span> Ask AgriVision</button></div>
     </section>
-    <section class="content-grid">
-      <article class="panel irrigation" id="irrigation"><div class="panel-heading"><div><div class="eyebrow">SMART WATERING</div><h2>Irrigation overview</h2></div><button class="text-button">View history <span>↗</span></button></div><div class="irrigation-summary"><div class="irrigation-stat"><span class="water-icon">◒</span><span><small>Water used today</small><b>1,240 <small>L</small></b></span></div><div class="irrigation-stat"><span class="valve-icon">◉</span><span><small>Active zones</small><b>0 <small>of 2</small></b></span></div><div class="irrigation-stat"><span class="clock-icon">◷</span><span><small>Last irrigation</small><b>Yesterday <small>6:30 AM</small></b></span></div><div class="irrigation-stat motor-stat"><span>⚙</span><span><small>Pump motor</small><b>Off <small>Standby</small></b></span></div></div><div class="decision"><div class="decision-icon">✦</div><div><b>Watering can wait</b><p>Zone B is nearing its moisture threshold. Rain is unlikely today, so we recommend checking again in 6 hours.</p><small>Based on soil moisture, crop profile & local forecast</small></div><span class="decision-tag">AI SUGGESTION</span></div><div class="zone-table"><div class="table-head"><span>ZONE</span><span>MOISTURE</span><span>VALVE</span><span>ACTION</span></div><div class="zone-row"><b><i class="zone-dot"></i> Zone A <small>North field</small></b><span>38% <span class="mini-track"><i style="width:38%"></i></span></span><span class="state closed">● Closed</span><button class="small-btn" data-valve="A">Open valve</button></div><div class="zone-row"><b><i class="zone-dot z2"></i> Zone B <small>South field</small></b><span>29% <span class="mini-track"><i style="width:29%"></i></span></span><span class="state closed">● Closed</span><button class="small-btn" data-valve="B">Open valve</button></div></div><div class="manual-note">Manual controls are disabled in demo mode. Connect the farm controller to operate valves.</div></article>
-      <article class="panel devices" id="devices"><div class="panel-heading"><div><div class="eyebrow">CONNECTED HARDWARE</div><h2>Device status</h2></div><button class="more-btn">···</button></div><div class="device-summary"><span class="device-ring">2<span>/3</span></span><span><b>2 devices online</b><small>Last sync just now</small></span><span class="online-dot"></span></div><div class="device-row"><span class="device-symbol farm-symbol">⌂</span><span><b>Farm controller</b><small>ESP32-S3 · Sensors & valves</small></span><span class="status online">Online</span></div><div class="device-row"><span class="device-symbol lens-symbol">◉</span><span><b>Lens & voice</b><small>ESP32-S3 · Mic, speaker, motion</small></span><span class="status online">Online</span></div><div class="device-row"><span class="device-symbol gesture-symbol">✣</span><span><b>Gesture controller</b><small>ESP32 · Role to confirm</small></span><span class="status pending">Not set up</span></div><button class="outline-btn" onclick="document.querySelector('#devices').scrollIntoView({behavior:'smooth'})">Manage devices <span>→</span></button><div class="device-foot"><span>▣ Laptop dashboard</span><span class="sync-check">● Synced</span></div></article>
+
+    <section class="metric-grid" id="sensors" aria-label="Farm sensor readings">
+      <article class="metric-card moisture-card"><div class="metric-top"><span>Soil moisture</span><span class="metric-icon mint">⌁</span></div><div class="metric-reading"><b id="moistureAverage">34</b><span>%</span><em id="moistureDelta">ZONE AVG</em></div><div class="moisture-zones"><div><span>Zone A</span><b id="moistureA">38%</b><i><u id="moistureABar" style="width:38%"></u></i></div><div><span>Zone B</span><b id="moistureB">29%</b><i><u id="moistureBBar" style="width:29%"></u></i></div></div></article>
+      <article class="metric-card"><div class="metric-top"><span>Soil temperature</span><span class="metric-icon blue">♨</span></div><div class="metric-reading"><b id="soilTemp">22.4</b><span>°C</span></div><div class="metric-caption"><span class="tiny-spark">⌁</span><span id="soilTempNote">Root zone · sample</span></div></article>
+      <article class="metric-card"><div class="metric-top"><span>Room temperature</span><span class="metric-icon amber">☼</span></div><div class="metric-reading"><b id="roomTemp">27.8</b><span>°C</span></div><div class="metric-caption"><span class="soft-tag">AIR</span><span id="roomTempNote">Farm ambient · sample</span></div></article>
+      <article class="metric-card"><div class="metric-top"><span>Light level</span><span class="metric-icon gold">✧</span></div><div class="metric-reading"><b id="lightLux">8,240</b><span>lux</span></div><div class="metric-caption"><span class="light-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span id="lightNote">Light sensor · sample</span></div></article>
+      <article class="metric-card rain-card"><div class="metric-top"><span>Rain sensor</span><span class="metric-icon cyan">☂</span></div><div class="metric-reading"><b id="rainState">Dry</b><em id="rainNote">NO RAIN DETECTED</em></div><div class="rain-track"><i id="rainTrack"></i></div><div class="metric-caption"><span id="rainUpdated">Sensor state · sample</span><span class="sample-weather">No forecast feed</span></div></article>
     </section>
-    <section class="content-grid lower-grid">
-      <article class="panel field-panel" id="field"><div class="panel-heading"><div><div class="eyebrow">FIELD MONITORING</div><h2>Your field at a glance</h2></div><a class="text-button" href="hologram.html">Open field view <span>↗</span></a></div><div class="field-map"><div class="map-label"><span class="live-dot"></span> FIELD OVERVIEW <small>Illustrative layout</small></div><div class="field-area"><div class="plot plot-a"><small>ZONE A</small><b>North field</b><span>38% moisture</span><i>●</i></div><div class="plot plot-b"><small>ZONE B</small><b>South field</b><span>29% moisture</span><i>●</i></div><div class="field-path"></div><div class="camera-pin">⌖ <small>Camera</small></div><div class="drone-pin">✧</div></div><div class="map-controls"><button>＋</button><button>−</button><button>⤢</button></div></div><div class="field-bottom"><span><b>Camera & drone</b><small>Connect a camera to review field images and drone captures.</small></span><button class="small-btn">View captures</button></div></article>
-      <article class="panel assistant" id="assistant"><div class="panel-heading"><div><div class="eyebrow">YOUR FARM COPILOT</div><h2>Ask AgriVision</h2></div><span class="assistant-orb">✳</span></div><div class="chat-label"><span class="live-dot"></span> READY WHEN YOU ARE</div><div class="chat-bubble"><span class="bot-avatar">✳</span><div><b>Hi Vijay!</b><p>Ask me about your farm, sensors, irrigation or crop planning.</p></div></div><div class="suggestions"><button>What’s my soil temperature?</button><button>Should I water today?</button></div><form class="ask-form" id="askForm"><input id="askInput" placeholder="Ask a question…" autocomplete="off"><button aria-label="Send question">↑</button></form><div class="voice-row"><span>⌁ &nbsp; Voice assistant</span><span class="voice-status">Wake word: “Hey Agri”</span><button id="micButton" aria-label="Start voice input">◖</button></div></article>
+
+    <section class="feature-grid">
+      <article class="surface field-panel" id="field">
+        <div class="surface-heading"><div><div class="eyebrow">FIELD MONITORING</div><h2>Field camera & zones</h2></div><div class="surface-tools"><span class="live-label"><i></i><span id="fieldMode">FIELD MAP</span></span><button class="small-square" id="capturePhoto" title="Take a photo with this device" aria-label="Take a photo">⌖</button></div></div>
+        <div class="field-viewport" id="fieldViewport">
+          <div class="field-illustration" id="fieldIllustration" aria-label="Illustrative field map with two irrigation zones"><div class="field-haze"></div><div class="crop-row row-a"></div><div class="crop-row row-b"></div><div class="crop-row row-c"></div><div class="crop-row row-d"></div><div class="crop-row row-e"></div><div class="field-road"></div><div class="field-marker zone-marker marker-a"><small>ZONE A · NORTH</small><b><span id="mapMoistureA">38%</span></b><i>Soil moisture</i></div><div class="field-marker zone-marker marker-b"><small>ZONE B · SOUTH</small><b><span id="mapMoistureB">29%</span></b><i>Soil moisture</i></div><span class="map-tag map-live"><i></i> FIELD OVERVIEW</span><span class="map-tag map-sample">ILLUSTRATIVE FIELD MAP</span></div>
+          <video id="cameraVideo" class="camera-video hidden" autoplay playsinline muted aria-label="Live phone or laptop camera"></video>
+          <img id="capturedImage" class="captured-image hidden" alt="Locally captured farm image">
+          <div class="camera-overlay hidden" id="cameraOverlay"><span><i></i> CAMERA ON</span><button id="stopCamera">Stop camera</button></div>
+          <div class="camera-empty hidden" id="cameraEmpty"><span>⌖</span><b>Camera preview</b><small>Open this dashboard on your phone to use its camera, or take a photo below.</small></div>
+          <div class="viewport-controls"><button id="zoomIn" aria-label="Zoom in">＋</button><button id="zoomOut" aria-label="Zoom out">−</button><button id="fitView" aria-label="Reset view">⤢</button></div>
+        </div>
+        <div class="field-actions"><div class="capture-copy"><b id="captureStatus">Camera is off</b><small>Phone camera works when this page is open on your phone. Captures stay on this device.</small></div><div class="capture-buttons"><button class="outline-button" id="startCamera">Open camera</button><button class="accent-button compact" id="phoneCameraButton">Take photo</button><input id="phoneCameraInput" type="file" accept="image/*" capture="environment" class="visually-hidden"></div></div>
+      </article>
+
+      <article class="surface assistant-panel" id="assistant">
+        <div class="surface-heading"><div><div class="eyebrow">FARM COPILOT</div><h2>Ask AgriVision</h2></div><span class="assistant-mark">✳</span></div>
+        <div class="voice-stage"><div class="voice-orb" id="voiceOrb"><span>✳</span><i></i></div><div class="voice-status" id="voiceStatus">READY WHEN YOU ARE</div><div class="voice-prompt" id="voicePrompt">Tap the mic to ask about your farm</div><button class="mic-button" id="micButton" aria-label="Start voice input">◖</button></div>
+        <div class="speaker-row"><span class="speaker-icon">◖))</span><span><b>Laptop speaker</b><small id="speakerStatus">Voice replies use this device</small></span><button id="testSpeaker">Test audio</button></div>
+        <div class="assistant-response" id="assistantResponse"><span class="response-icon">✳</span><div><b>AgriVision</b><p id="responseText">Ask for a reading or a watering check. Answers use the connected sensors, or are marked as sample data.</p></div></div>
+        <div class="quick-questions"><button data-question="What is the soil temperature?">Soil temperature</button><button data-question="Should I water today?">Watering check</button></div>
+        <form class="ask-form" id="askForm"><input id="askInput" placeholder="Ask about your farm…" autocomplete="off"><button aria-label="Send question">↑</button></form>
+        <p class="voice-privacy">Voice starts only when you tap. Browser microphone permission may be required; there is no always-listening wake word.</p>
+      </article>
     </section>
-    <section class="bottom-grid" id="insights"><article class="panel insight-panel"><div class="panel-heading"><div><div class="eyebrow">CROP INTELLIGENCE</div><h2>Field insights</h2></div><button class="text-button">Explore insights <span>↗</span></button></div><div class="insight-empty"><span>✳</span><div><b>Crop analysis is ready when you are</b><small>Upload a plant or field image to check for visible issues and crop condition.</small></div><button class="small-btn">Upload image</button></div></article><article class="panel insight-panel" id="services"><div class="panel-heading"><div><div class="eyebrow">FARM INFORMATION</div><h2>Market & services</h2></div><button class="text-button">Browse services <span>↗</span></button></div><div class="service-cards"><div><span>₹</span><b>Market prices</b><small>Connect a market data source</small></div><div><span>▤</span><b>Govt. schemes</b><small>Location needed for eligibility</small></div><div><span>⌂</span><b>Crop planning</b><small>Add soil report & farm location</small></div></div></article></section>
-    <section class="platform-grid" id="records"><div class="platform-title"><div><div class="eyebrow">THE COMPLETE AGRIVISION ASSISTANT</div><h2>More ways to work with your farm</h2></div><a class="text-button" href="workspace.html#records">Open records & tools ↗</a></div><div class="platform-cards"><article class="platform-card"><span class="platform-icon">▤</span><div><b>Farm diary & reminders</b><small>Log field activities, sowing, irrigation, inspections and harvests. Set crop-stage tasks.</small></div><em>Planned</em></article><article class="platform-card"><span class="platform-icon">⌂</span><div><b>Field profile & soil report</b><small>Store crop, soil notes, planting date, irrigation setup and lab soil-test results.</small></div><em>Planned</em></article><article class="platform-card"><span class="platform-icon">▧</span><div><b>Scan, read & translate</b><small>On-demand plant, object or document capture with OCR and regional-language support.</small></div><em>Planned</em></article><article class="platform-card"><span class="platform-icon">◷</span><div><b>Memory & farm history</b><small>Save selected scans and observations, then search by field, date or crop.</small></div><em>Planned</em></article><article class="platform-card"><span class="platform-icon">⌘</span><div><b>General AI & computer help</b><small>Ask general questions, get coding help, and request allowlisted computer or file actions.</small></div><em>Planned</em></article><article class="platform-card"><span class="platform-icon">↗</span><div><b>Location & field mapping</b><small>Attach a field zone or permitted location to a crop-health observation.</small></div><em>Planned</em></article><article class="platform-card"><span class="platform-icon">₹</span><div><b>Costs, inventory & yield</b><small>Track farm expenses, supplies, harvest quantities and water-use history.</small></div><em>Planned</em></article><article class="platform-card"><span class="platform-icon">✚</span><div><b>Insurance & expert review</b><small>Find official crop-insurance information and request expert review of uncertain cases.</small></div><em>Planned</em></article><article class="platform-card"><span class="platform-icon">✿</span><div><b>Crop stage & quality</b><small>Review crop-stage tasks and preliminary visual quality checks against published guidance.</small></div><em>Planned</em></article></div><div class="platform-note">Camera capture is intended to be on demand, with a visible active indicator. External image or location sharing needs the farmer’s consent. Farm controls require local limits, manual stop and fault handling.</div></section>
-    <footer>AgriVision AI <span>·</span> Farm intelligence workspace <span class="footer-right">Readings shown are sample data until your devices are connected.</span></footer>
+
+    <section class="lower-grid">
+      <article class="surface trends-panel">
+        <div class="surface-heading"><div><div class="eyebrow">SENSOR HISTORY</div><h2>Parameter trends</h2></div><div class="range-tabs" role="group" aria-label="Choose sensor trend"><button class="selected" data-metric="moisture">Moisture</button><button data-metric="soilTemp">Soil temp</button><button data-metric="light">Light</button></div></div>
+        <div class="chart-legend"><span><i class="legend-green"></i><b id="chartLegendName">Soil moisture</b></span><span class="chart-period">Recent readings · demo history until ESP connects</span></div>
+        <div class="chart-wrap"><div class="chart-y"><span id="chartYTop">50%</span><span id="chartYMid">35%</span><span id="chartYBottom">20%</span></div><canvas id="trendChart" aria-label="Recent sensor trend chart"></canvas></div>
+        <div class="chart-x"><span>6:00</span><span>9:00</span><span>12:00</span><span>15:00</span><span>18:00</span></div>
+      </article>
+
+      <article class="surface irrigation-panel" id="irrigation">
+        <div class="surface-heading"><div><div class="eyebrow">SMART IRRIGATION</div><h2>Watering controls</h2></div><span class="control-lock" id="irrigationLock">DEMO LOCKED</span></div>
+        <div class="irrigation-advice"><span class="advice-icon">✦</span><div><b id="adviceTitle">Check Zone B before watering</b><p id="adviceText">The sample reading is 29%. Rain forecast is not connected; check local weather before deciding.</p><small>Advice only · automatic watering is off</small></div></div>
+        <div class="zone-controls">
+          <div class="zone-control-row"><div class="zone-name"><i class="zone-color"></i><span><b>Zone A</b><small>North field · valve 1</small></span></div><div class="zone-moisture"><b id="controlMoistureA">38%</b><small>moisture</small></div><span class="valve-state" id="valveStateA"><i></i>Closed</span><button class="valve-button" data-valve="A" disabled>Open</button></div>
+          <div class="zone-control-row"><div class="zone-name"><i class="zone-color color-b"></i><span><b>Zone B</b><small>South field · valve 2</small></span></div><div class="zone-moisture"><b id="controlMoistureB">29%</b><small>moisture</small></div><span class="valve-state" id="valveStateB"><i></i>Closed</span><button class="valve-button" data-valve="B" disabled>Open</button></div>
+        </div>
+        <div class="motor-strip"><span class="motor-icon">⚙</span><span><b>Pump motor</b><small id="motorState">Stopped · controller not connected</small></span><button id="motorButton" disabled>Start pump</button></div>
+        <div class="irrigation-footer"><button class="stop-button" id="stopAllButton" disabled>■ &nbsp; Stop all watering</button><span>Timed commands · 2 minute maximum</span></div>
+      </article>
+    </section>
+
+    <section class="devices-section" id="devices">
+      <div class="section-title"><div><div class="eyebrow">CONNECTED HARDWARE</div><h2>Device network</h2></div><button class="outline-button" id="deviceSettingsInline">Configure ESPs <span>→</span></button></div>
+      <div class="device-grid">
+        <article class="device-card"><div class="device-top"><span class="device-icon farm-icon">⌂</span><span class="device-badge" id="farmStatusBadge">NOT CONNECTED</span></div><b>Farm controller</b><small>ESP32-S3 · 2 soil moisture sensors, soil & room temperature, light, rain, motor, 2 valves</small><div class="device-meta"><span id="farmFirmware">Waiting for endpoint</span><span id="farmLastSeen">—</span></div></article>
+        <article class="device-card"><div class="device-top"><span class="device-icon voice-icon">◖</span><span class="device-badge" id="lensStatusBadge">BROWSER AUDIO</span></div><b>Lens & voice controller</b><small>ESP32 · microphone, speaker and motion. Browser voice can use this device's mic and speakers as a fallback.</small><div class="device-meta"><span id="lensFirmware">Optional ESP connection</span><span id="lensLastSeen">—</span></div></article>
+        <article class="device-card"><div class="device-top"><span class="device-icon gesture-icon">✣</span><span class="device-badge" id="gestureStatusBadge">NOT CONNECTED</span></div><b>Motion controller</b><small>ESP32 · motion detection. Motion sensing alone does not provide image rotation or hand-gesture tracking.</small><div class="device-meta"><span id="gestureFirmware">Optional ESP connection</span><span id="gestureLastSeen">—</span></div></article>
+        <article class="device-card local-device"><div class="device-top"><span class="device-icon camera-icon">⌖</span><span class="device-badge local-badge" id="cameraStatusBadge">CAMERA OFF</span></div><b>Phone camera</b><small>Open this site on the phone and allow camera access to capture a live view or field photo.</small><div class="device-meta"><span>On-demand access</span><button id="deviceCameraAction">Open camera</button></div></article>
+      </div>
+      <div class="device-note"><span>ⓘ</span><p><b>Hardware safety:</b> irrigation stays locked until the farm ESP responds. The controller must enforce valve interlocks, automatic shutoff, and a physical stop. No watering is triggered automatically by this dashboard.</p></div>
+    </section>
+
+    <footer><span>AgriVision AI <i>·</i> Farm operations workspace</span><span id="footerDataNote">Sample readings · no ESP connection yet</span></footer>
   </main>
-</div><div class="toast" id="toast"></div><script src="app.js"></script>
-</body></html>
+</div>
+
+<dialog class="settings-dialog" id="deviceDialog" aria-labelledby="dialogTitle">
+  <form method="dialog" class="dialog-header"><div><div class="eyebrow">DEVICE NETWORK</div><h2 id="dialogTitle">Connect your ESP controllers</h2></div><button class="dialog-close" aria-label="Close">×</button></form>
+  <div class="dialog-content">
+    <p class="dialog-intro">Add the secure API address for each controller. The farm ESP supplies live sensors and irrigation controls; the other two are optional.</p>
+    <form id="connectionForm" class="connection-form">
+      <label><span><b>Farm controller</b><small>ESP32-S3 · sensors, pump and two valves</small></span><input id="farmEndpoint" type="url" placeholder="https://your-secure-farm-bridge.example" autocomplete="url"></label>
+      <label><span><b>Lens & voice ESP</b><small>Microphone, speaker and motion status</small></span><input id="lensEndpoint" type="url" placeholder="https://your-secure-voice-bridge.example" autocomplete="url"></label>
+      <label><span><b>Motion / gesture ESP</b><small>Motion sensor status</small></span><input id="gestureEndpoint" type="url" placeholder="https://your-secure-motion-bridge.example" autocomplete="url"></label>
+      <div class="connection-info"><b>Connection requirement</b><p>The public website uses HTTPS. Browsers block plain <code>http://192.168…</code> ESP addresses from this page. Use a secure HTTPS gateway with CORS enabled, or a locally hosted dashboard on the same farm network. The ESP firmware must implement the API described in the project README.</p></div>
+      <div class="dialog-actions"><button type="button" class="outline-button" id="forgetEndpoints">Clear addresses</button><span></span><button type="button" class="outline-button" id="cancelSettings">Cancel</button><button class="accent-button" type="submit">Save & connect</button></div>
+    </form>
+  </div>
+</dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

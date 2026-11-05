@@ -1,35 +1,513 @@
-const toast = document.getElementById('toast');
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const toast = $('#toast');
 let toastTimer;
-function notify(message){toast.textContent=message;toast.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove('show'),3000)}
-
-document.querySelectorAll('[data-valve]').forEach(button=>button.addEventListener('click',()=>notify('Demo mode: connect the farm controller before operating valves.')));
-document.querySelectorAll('.suggestions button').forEach(button=>button.addEventListener('click',()=>{document.getElementById('askInput').value=button.textContent;document.getElementById('askForm').requestSubmit()}));
-document.getElementById('askForm').addEventListener('submit',event=>{
-  event.preventDefault();const input=document.getElementById('askInput');const question=input.value.trim();if(!question)return;
-  const bubble=document.createElement('div');bubble.className='chat-bubble user-bubble';bubble.innerHTML='<span class="bot-avatar">VK</span><div><b>You</b><p></p></div>';bubble.querySelector('p').textContent=question;
-  const assistant=document.querySelector('.assistant');assistant.insertBefore(bubble,document.querySelector('.suggestions'));
-  const answer=document.createElement('div');answer.className='chat-bubble answer-bubble';answer.innerHTML='<span class="bot-avatar">✳</span><div><b>AgriVision</b><p></p></div>';
-  const q=question.toLowerCase();let response='I can help with farm questions once the AI brain and data services are connected. The readings on this screen are sample values.';
-  if(q.includes('soil temperature'))response='The sample soil temperature is 22.4°C. Live readings will appear here after the farm controller connects.';
-  else if(q.includes('water')||q.includes('irrigat'))response='In this demo, Zone B is at 29% moisture and the local rain chance is 20%. The dashboard suggests checking again in 6 hours. This is a sample recommendation; no valve command has been sent.';
-  else if(q.includes('moisture'))response='The sample moisture readings are Zone A 38% and Zone B 29%. Connect both soil probes to see live zone readings.';
-  answer.querySelector('p').textContent=response;assistant.insertBefore(answer,document.querySelector('.suggestions'));
-  if(localStorage.getItem('agriSaveMemory')==='true'){
-    let history=[];try{history=JSON.parse(localStorage.getItem('agriConversationMemory')||'[]')}catch{}
-    history.unshift({date:new Date().toLocaleString(),question,answer:response});localStorage.setItem('agriConversationMemory',JSON.stringify(history.slice(0,100)));
+let cameraStream = null;
+let capturedObjectUrl = null;
+let activeMetric = 'moisture';
+let zoom = 1;
+let pollingTimer = null;
+const sample = { moistureA:38, moistureB:29, soilTemperatureC:22.4, roomTemperatureC:27.8, lightLux:8240, raining:false, valves:{A:false,B:false}, motorRunning:false };
+const farmData = { ...sample };
+const roleState = { farm:false, lens:false, gesture:false };
+const historySeries = {
+  moisture:[42,41,43,40,38,39,37,36,38,35,36,34,35,33,34,32,34,33,31,34],
+  soilTemp:[21.8,21.9,22.0,22.0,22.1,22.2,22.1,22.3,22.2,22.3,22.4,22.3,22.5,22.4,22.4,22.5,22.4,22.3,22.4,22.4],
+  light:[5100,5600,6400,7100,7500,8200,8600,9100,8900,9300,8700,8400,7900,8200,7800,8000,8450,8250,8100,8240]
+};
+const metricMeta = {
+  moisture:{ title:'Soil moisture', color:'#a6df70', min:15, max:55, unit:'%' },
+  soilTemp:{ title:'Soil temperature', color:'#74b8e1', min:15, max:35, unit:'°C' },
+  light:{ title:'Light level', color:'#e2c873', min:0, max:12000, unit:' lux' }
+};
+function notify(message) {
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 3400);
+}
+function formatNumber(value, digits = 0) {
+  return Number(value).toLocaleString('en-IN', { maximumFractionDigits:digits, minimumFractionDigits:digits });
+}
+function setText(id, value) { const node = document.getElementById(id); if (node) node.textContent = value; }
+function safeJson(value) { try { return JSON.parse(value); } catch { return null; } }
+function readEndpoints() { return safeJson(localStorage.getItem('agriEspEndpoints') || '') || {farm:'',lens:'',gesture:''}; }
+function endpointFor(role) { return (readEndpoints()[role] || '').trim().replace(/\/+$/, ''); }
+function showDate() {
+  const now = new Date();
+  setText('currentDate', now.toLocaleDateString('en-IN', { weekday:'short', day:'numeric', month:'short', year:'numeric' }));
+  setText('todayLabel', now.toLocaleDateString('en-IN', { weekday:'long', month:'long', day:'numeric' }).toUpperCase());
+}
+function updateMetricView() {
+  const avg = Math.round((Number(farmData.moistureA) + Number(farmData.moistureB)) / 2);
+  setText('moistureAverage', formatNumber(avg));
+  setText('moistureA', formatNumber(farmData.moistureA) + '%');
+  setText('moistureB', formatNumber(farmData.moistureB) + '%');
+  setText('mapMoistureA', formatNumber(farmData.moistureA) + '%');
+  setText('mapMoistureB', formatNumber(farmData.moistureB) + '%');
+  setText('controlMoistureA', formatNumber(farmData.moistureA) + '%');
+  setText('controlMoistureB', formatNumber(farmData.moistureB) + '%');
+  $('#moistureABar').style.width = Math.max(0, Math.min(100, farmData.moistureA)) + '%';
+  $('#moistureBBar').style.width = Math.max(0, Math.min(100, farmData.moistureB)) + '%';
+  setText('soilTemp', formatNumber(farmData.soilTemperatureC, 1));
+  setText('roomTemp', formatNumber(farmData.roomTemperatureC, 1));
+  setText('lightLux', formatNumber(farmData.lightLux));
+  const rain = Boolean(farmData.raining);
+  setText('rainState', rain ? 'Rain detected' : 'Dry');
+  setText('rainNote', rain ? 'WET SENSOR' : 'NO RAIN DETECTED');
+  setText('rainUpdated', roleState.farm ? 'Updated from farm ESP' : 'Sensor state · sample');
+  $('#rainTrack').style.width = rain ? '78%' : '4%';
+  updateAdvice();
+  updateValves();
+  drawChart();
+}
+function updateAdvice() {
+  const low = [];
+  if (Number(farmData.moistureA) < 30) low.push('Zone A');
+  if (Number(farmData.moistureB) < 30) low.push('Zone B');
+  if (low.length) {
+    setText('adviceTitle', 'Review ' + low.join(' and ') + ' before watering');
+    setText('adviceText', (roleState.farm ? 'Live soil readings are below 30% in ' : 'Sample soil readings are below 30% in ') + low.join(' and ') + '. Rain forecast is not connected; check local weather before deciding.');
+  } else {
+    setText('adviceTitle', 'Soil moisture is above the review point');
+    setText('adviceText', (roleState.farm ? 'Both live zones' : 'Both sample zones') + ' are at or above 30%. Rain forecast is not connected.');
   }
-  input.value='';assistant.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+function updateValves() {
+  ['A','B'].forEach(zone => {
+    const open = Boolean(farmData.valves?.[zone]);
+    const state = $('#valveState' + zone);
+    state.classList.toggle('open', open);
+    state.innerHTML = '<i></i>' + (open ? 'Open' : 'Closed');
+    const button = $('[data-valve="' + zone + '"]');
+    button.textContent = open ? 'Close' : 'Open';
+    button.disabled = !roleState.farm;
+  });
+  $('#motorButton').disabled = !roleState.farm;
+  $('#motorButton').textContent = farmData.motorRunning ? 'Stop pump' : 'Start pump';
+  setText('motorState', farmData.motorRunning ? 'Running · farm controller' : (roleState.farm ? 'Stopped · ready' : 'Stopped · controller not connected'));
+  $('#stopAllButton').disabled = !roleState.farm;
+}
+function setRoleBadge(role, status, online) {
+  const badge = $('#' + role + 'StatusBadge');
+  if (!badge) return;
+  badge.textContent = status;
+  badge.classList.toggle('online', Boolean(online));
+}
+function updateConnectionView() {
+  const onlineCount = Object.values(roleState).filter(Boolean).length;
+  const farmOnline = roleState.farm;
+  $('#dataState').classList.toggle('live', farmOnline);
+  $('#dataState').innerHTML = '<i></i>' + (farmOnline ? 'LIVE SENSOR DATA' : 'SAMPLE DATA');
+  $('#sidebarConnectionDot').classList.toggle('connected', onlineCount > 0);
+  setText('sidebarConnection', farmOnline ? 'Farm ESP online' : (onlineCount ? onlineCount + ' ESP online' : 'Demo mode'));
+  $('#irrigationLock').classList.toggle('online', farmOnline);
+  setText('irrigationLock', farmOnline ? 'CONTROLLER ONLINE' : 'DEMO LOCKED');
+  setText('footerDataNote', farmOnline ? 'Live sensors · farm controller online' : 'Sample readings · no farm ESP connection');
+  if (farmOnline) {
+    setText('soilTempNote', 'Farm controller · live');
+    setText('roomTempNote', 'Farm ambient · live');
+    setText('lightNote', 'Light sensor · live');
+    setText('rainUpdated', 'Farm controller · live');
+  } else {
+    setText('soilTempNote', 'Root zone · sample');
+    setText('roomTempNote', 'Farm ambient · sample');
+    setText('lightNote', 'Light sensor · sample');
+    setText('rainUpdated', 'Sensor state · sample');
+  }
+  $$('[data-valve]').forEach(button => button.disabled = !farmOnline);
+  $('#motorButton').disabled = !farmOnline;
+  $('#stopAllButton').disabled = !farmOnline;
+  if (!farmOnline) { farmData.valves = {A:false,B:false}; farmData.motorRunning = false; }
+  updateValves();
+}
+function parseMoisture(payload, zone) {
+  const letter = zone;
+  const lower = zone.toLowerCase();
+  if (Array.isArray(payload.soilMoisture)) {
+    const row = payload.soilMoisture.find(item => String(item.zone || item.id || '').toUpperCase().endsWith(letter));
+    if (row) return Number(row.value ?? row.percent ?? row.moisture);
+  }
+  if (payload.soilMoisture && !Array.isArray(payload.soilMoisture)) {
+    const row = payload.soilMoisture[letter] ?? payload.soilMoisture[lower];
+    if (row !== undefined) return Number(typeof row === 'object' ? row.value ?? row.percent : row);
+  }
+  const key = letter === 'A' ? ['soilMoistureA','moistureA','zoneA'] : ['soilMoistureB','moistureB','zoneB'];
+  for (const name of key) if (payload[name] !== undefined) return Number(typeof payload[name] === 'object' ? payload[name].value ?? payload[name].percent : payload[name]);
+  return undefined;
+}
+function applySensors(payload) {
+  const a = parseMoisture(payload, 'A');
+  const b = parseMoisture(payload, 'B');
+  if (Number.isFinite(a)) farmData.moistureA = Math.max(0, Math.min(100, a));
+  if (Number.isFinite(b)) farmData.moistureB = Math.max(0, Math.min(100, b));
+  const soil = payload.soilTemperatureC ?? payload.soilTempC ?? payload.soilTemperature;
+  const room = payload.roomTemperatureC ?? payload.roomTempC ?? payload.roomTemperature;
+  const lux = payload.lightLux ?? payload.lux ?? payload.light;
+  if (soil !== undefined) farmData.soilTemperatureC = Number(soil);
+  if (room !== undefined) farmData.roomTemperatureC = Number(room);
+  if (lux !== undefined) farmData.lightLux = Number(lux);
+  if (payload.raining !== undefined) farmData.raining = Boolean(payload.raining);
+  else if (payload.rain !== undefined) farmData.raining = typeof payload.rain === 'string' ? /wet|rain/i.test(payload.rain) : Boolean(payload.rain);
+  if (payload.valves) farmData.valves = {A:Boolean(payload.valves.A ?? payload.valves.zoneA),B:Boolean(payload.valves.B ?? payload.valves.zoneB)};
+  if (payload.valveAOpen !== undefined) farmData.valves.A = Boolean(payload.valveAOpen);
+  if (payload.valveBOpen !== undefined) farmData.valves.B = Boolean(payload.valveBOpen);
+  if (payload.motorRunning !== undefined) farmData.motorRunning = Boolean(payload.motorRunning);
+  const series = historySeries[activeMetric];
+  const current = activeMetric === 'moisture' ? (farmData.moistureA + farmData.moistureB) / 2 : activeMetric === 'soilTemp' ? farmData.soilTemperatureC : farmData.lightLux;
+  if (series) { series.shift(); series.push(Number(current)); }
+  updateMetricView();
+}
+function urlFor(role, path) {
+  const base = endpointFor(role);
+  if (!base) throw new Error('No endpoint saved for this controller.');
+  const target = new URL(base);
+  if (location.protocol === 'https:' && target.protocol !== 'https:') {
+    throw new Error('The public dashboard is HTTPS; browsers block plain HTTP ESP addresses. Add a secure HTTPS bridge.');
+  }
+  if (target.protocol !== 'https:' && target.protocol !== 'http:') throw new Error('Use an HTTP or HTTPS API address.');
+  return new URL(path, target.href.endsWith('/') ? target.href : target.href + '/').href;
+}
+async function apiRequest(role, path, options = {}) {
+  const url = urlFor(role, path);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const response = await fetch(url, {
+      method: options.method || 'GET',
+      headers: options.body ? {'Content-Type':'application/json'} : undefined,
+      body: options.body ? JSON.stringify(options.body) : undefined,
+      cache:'no-store',
+      signal:controller.signal
+    });
+    if (!response.ok) throw new Error('Controller returned ' + response.status + '. Check its API and CORS settings.');
+    const type = response.headers.get('content-type') || '';
+    if (!type.includes('application/json')) throw new Error('Controller API must return JSON.');
+    return await response.json();
+  } catch (error) {
+    if (error.name === 'AbortError') throw new Error('Controller did not answer in time.');
+    if (error instanceof TypeError) throw new Error('Could not reach the controller. Check its secure address, network and CORS settings.');
+    throw error;
+  } finally { clearTimeout(timer); }
+}
+async function pollRole(role) {
+  if (!endpointFor(role)) { roleState[role] = false; return; }
+  try {
+    const status = await apiRequest(role, '/api/status');
+    if (status.online === false) throw new Error('Controller reports offline.');
+    if (role === 'farm') {
+      const sensorPayload = await apiRequest(role, '/api/sensors');
+      applySensors(sensorPayload);
+      if (status.valves) farmData.valves = {A:Boolean(status.valves.A),B:Boolean(status.valves.B)};
+      if (status.motorRunning !== undefined) farmData.motorRunning = Boolean(status.motorRunning);
+      setRoleBadge('farm','ONLINE',true);
+      setText('farmFirmware', status.firmware || status.deviceId || 'Farm controller');
+      setText('farmLastSeen', status.updatedAt ? new Date(status.updatedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : 'just now');
+    } else if (role === 'lens') {
+      const lensSensors = await apiRequest(role, '/api/sensors').catch(() => ({}));
+      setRoleBadge('lens','ESP ONLINE',true);
+      setText('lensFirmware', status.firmware || status.deviceId || (lensSensors.motionDetected ? 'Motion detected' : 'Controller ready'));
+      setText('lensLastSeen', 'just now');
+    } else {
+      const motion = await apiRequest(role, '/api/sensors').catch(() => ({}));
+      setRoleBadge('gesture','ESP ONLINE',true);
+      setText('gestureFirmware', motion.motionDetected ? 'Motion detected' : (status.firmware || status.deviceId || 'Motion sensor ready'));
+      setText('gestureLastSeen', 'just now');
+    }
+    roleState[role] = true;
+  } catch (error) {
+    roleState[role] = false;
+    setRoleBadge(role, endpointFor(role) ? 'OFFLINE' : (role === 'lens' ? 'BROWSER AUDIO' : 'NOT CONNECTED'), false);
+    setText(role + 'Firmware', endpointFor(role) ? error.message : (role === 'farm' ? 'Waiting for endpoint' : 'Optional ESP connection'));
+    setText(role + 'LastSeen', '—');
+  }
+}
+async function refreshControllers(showNotice = false) {
+  const endpoints = readEndpoints();
+  if (!endpoints.farm && !endpoints.lens && !endpoints.gesture) {
+    roleState.farm = roleState.lens = roleState.gesture = false;
+    setRoleBadge('farm','NOT CONNECTED',false);
+    setRoleBadge('lens','BROWSER AUDIO',false);
+    setRoleBadge('gesture','NOT CONNECTED',false);
+    updateConnectionView();
+    if (showNotice) notify('No ESP addresses are set. Open Connection setup to add your controller addresses.');
+    return;
+  }
+  await Promise.all(['farm','lens','gesture'].map(pollRole));
+  updateConnectionView();
+  if (showNotice) notify(roleState.farm ? 'Farm controller connected. Live sensor data is on.' : 'No farm controller responded. Check the saved secure endpoint.');
+}
+function beginPolling() {
+  if (pollingTimer) clearInterval(pollingTimer);
+  if (Object.values(readEndpoints()).some(Boolean)) {
+    refreshControllers(false);
+    pollingTimer = setInterval(() => refreshControllers(false), 5000);
+  } else {
+    pollingTimer = null;
+    refreshControllers(false);
+  }
+}
+function openSettings() {
+  const saved = readEndpoints();
+  $('#farmEndpoint').value = saved.farm || '';
+  $('#lensEndpoint').value = saved.lens || '';
+  $('#gestureEndpoint').value = saved.gesture || '';
+  $('#deviceDialog').showModal();
+}
+$('#openDeviceSettings').addEventListener('click', openSettings);
+$('#topDeviceSettings').addEventListener('click', openSettings);
+$('#deviceSettingsInline').addEventListener('click', openSettings);
+$('#cancelSettings').addEventListener('click', () => $('#deviceDialog').close());
+$('#connectionForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const endpoints = {
+    farm:$('#farmEndpoint').value.trim(),
+    lens:$('#lensEndpoint').value.trim(),
+    gesture:$('#gestureEndpoint').value.trim()
+  };
+  try {
+    for (const value of Object.values(endpoints)) if (value && !/^https?:\/\//i.test(value)) throw new Error('Controller addresses must start with https:// or http://.');
+    localStorage.setItem('agriEspEndpoints', JSON.stringify(endpoints));
+    $('#deviceDialog').close();
+    beginPolling();
+    await refreshControllers(true);
+  } catch (error) { notify(error.message); }
+});
+$('#forgetEndpoints').addEventListener('click', () => {
+  localStorage.removeItem('agriEspEndpoints');
+  $('#farmEndpoint').value = ''; $('#lensEndpoint').value = ''; $('#gestureEndpoint').value = '';
+  roleState.farm = roleState.lens = roleState.gesture = false;
+  setRoleBadge('farm','NOT CONNECTED',false); setRoleBadge('lens','BROWSER AUDIO',false); setRoleBadge('gesture','NOT CONNECTED',false);
+  if (pollingTimer) clearInterval(pollingTimer);
+  updateConnectionView();
+  notify('Saved controller addresses were cleared from this browser.');
+});
+$('#refreshButton').addEventListener('click', () => refreshControllers(true));
+$('#sidebarRefresh').addEventListener('click', () => refreshControllers(true));
+
+async function sendFarmCommand(path, body) {
+  if (!roleState.farm) { notify('Connect the farm controller before using irrigation controls.'); return null; }
+  try { return await apiRequest('farm', path, {method:'POST',body}); }
+  catch (error) { roleState.farm = false; updateConnectionView(); notify('Command was not sent: ' + error.message); return null; }
+}
+$$('[data-valve]').forEach(button => button.addEventListener('click', async () => {
+  const zone = button.dataset.valve;
+  const open = !farmData.valves[zone];
+  if (open && !window.confirm('Open the Zone ' + zone + ' valve for up to 2 minutes? Check the field and water supply first. The controller must shut it automatically.')) return;
+  const result = await sendFarmCommand('/api/valves/' + zone, {open, durationSeconds:open ? 120 : 0});
+  if (!result) return;
+  farmData.valves[zone] = result.open !== undefined ? Boolean(result.open) : open;
+  if (result.motorRunning !== undefined) farmData.motorRunning = Boolean(result.motorRunning);
+  updateValves();
+  notify('Zone ' + zone + ' valve command confirmed by the controller.');
+}));
+$('#motorButton').addEventListener('click', async () => {
+  const running = !farmData.motorRunning;
+  if (running && !window.confirm('Start the irrigation pump? Confirm the correct zone is open and stay near the physical stop.')) return;
+  const result = await sendFarmCommand('/api/motor', {running, durationSeconds:running ? 120 : 0});
+  if (!result) return;
+  farmData.motorRunning = result.running !== undefined ? Boolean(result.running) : running;
+  updateValves();
+  notify(farmData.motorRunning ? 'Pump started.' : 'Pump stopped.');
+});
+$('#stopAllButton').addEventListener('click', async () => {
+  const result = await sendFarmCommand('/api/emergency-stop', {stop:true});
+  if (!result) return;
+  farmData.motorRunning = false; farmData.valves = {A:false,B:false};
+  updateValves();
+  notify('Stop command sent. Confirm the pump and valves physically stopped.');
 });
 
-document.getElementById('micButton').addEventListener('click',()=>{
-  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-  if(!Recognition){notify('Voice input needs a browser with speech recognition.');return}
-  const recognition=new Recognition();recognition.lang='en-IN';recognition.interimResults=false;
-  notify('Listening… say your question.');recognition.onresult=e=>{document.getElementById('askInput').value=e.results[0][0].transcript;document.getElementById('askForm').requestSubmit()};recognition.onerror=()=>notify('Voice input could not start. Check microphone access.');recognition.start();
+function answerQuestion(question) {
+  const q = question.toLowerCase();
+  const origin = roleState.farm ? 'Live farm readings: ' : 'Sample readings: ';
+  let answer;
+  if (q.includes('soil temperature') || q.includes('root temperature')) answer = origin + 'soil temperature is ' + formatNumber(farmData.soilTemperatureC,1) + ' degrees Celsius.';
+  else if (q.includes('room temperature') || q.includes('air temperature')) answer = origin + 'room temperature is ' + formatNumber(farmData.roomTemperatureC,1) + ' degrees Celsius.';
+  else if (q.includes('light') || q.includes('lux')) answer = origin + 'the light sensor reads ' + formatNumber(farmData.lightLux) + ' lux.';
+  else if (q.includes('rain')) answer = origin + (farmData.raining ? 'the rain sensor is detecting rain.' : 'the rain sensor is dry.') + ' A weather forecast is not connected.';
+  else if (q.includes('moisture') || q.includes('soil water')) answer = origin + 'Zone A is ' + formatNumber(farmData.moistureA) + ' percent and Zone B is ' + formatNumber(farmData.moistureB) + ' percent.';
+  else if (q.includes('water') || q.includes('irrigat')) {
+    const low = [];
+    if (farmData.moistureA < 30) low.push('Zone A');
+    if (farmData.moistureB < 30) low.push('Zone B');
+    answer = origin + (low.length ? low.join(' and ') + ' are below the 30 percent review point. ' : 'both zones are above the 30 percent review point. ') + 'The rain sensor is ' + (farmData.raining ? 'wet' : 'dry') + ', but a forecast is not connected. Check local weather before watering. I have not opened any valves.';
+  } else if (q.includes('plant') || q.includes('disease') || q.includes('crop')) answer = 'Plant image review can capture and show a photo locally. An AI crop analysis service is not connected yet, so I cannot identify disease or crop quality.';
+  else answer = 'I can report soil moisture, soil and room temperature, light, rain status, and irrigation state. Live answers need the farm ESP connection; crop analysis, forecast, market data and government services are not connected.';
+  setText('responseText', answer);
+  setText('voicePrompt', question);
+  setText('voiceStatus', roleState.farm ? 'ANSWERED FROM LIVE SENSORS' : 'ANSWERED FROM SAMPLE DATA');
+  speak(answer);
+  return answer;
+}
+$('#askForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const question = $('#askInput').value.trim();
+  if (!question) return;
+  answerQuestion(question);
+  $('#askInput').value = '';
+});
+$$('[data-question]').forEach(button => button.addEventListener('click', () => answerQuestion(button.dataset.question)));
+$('#jumpAssistant').addEventListener('click', () => $('#assistant').scrollIntoView({behavior:'smooth',block:'center'}));
+function speak(text) {
+  if (!('speechSynthesis' in window)) { setText('speakerStatus','Speech output is not available in this browser'); return; }
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = 'en-IN';
+  utterance.rate = 0.95;
+  window.speechSynthesis.speak(utterance);
+  setText('speakerStatus','Speaking through this device');
+  utterance.onend = () => setText('speakerStatus','Voice replies use this device');
+}
+$('#testSpeaker').addEventListener('click', () => speak('AgriVision audio is ready on this device.'));
+let recognition = null;
+$('#micButton').addEventListener('click', () => {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) { notify('This browser does not support voice input. Type your question below instead.'); return; }
+  if (recognition) { recognition.abort(); recognition = null; }
+  recognition = new SpeechRecognition();
+  recognition.lang = 'en-IN';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  $('#voiceOrb').classList.add('listening');
+  setText('voiceStatus','LISTENING');
+  setText('voicePrompt','Say a short farm question');
+  recognition.onresult = event => {
+    const heard = event.results[0][0].transcript;
+    setText('voicePrompt','“' + heard + '”');
+    answerQuestion(heard);
+  };
+  recognition.onerror = event => {
+    setText('voiceStatus','VOICE INPUT STOPPED');
+    setText('voicePrompt',event.error === 'not-allowed' ? 'Allow microphone access, then tap again' : 'Try again or type your question');
+    notify(event.error === 'not-allowed' ? 'Microphone access was not allowed.' : 'Could not hear that. You can type your question.');
+  };
+  recognition.onend = () => { $('#voiceOrb').classList.remove('listening'); if ($('#voiceStatus').textContent === 'LISTENING') setText('voiceStatus','READY WHEN YOU ARE'); };
+  try { recognition.start(); }
+  catch { $('#voiceOrb').classList.remove('listening'); notify('Voice input could not start. Check microphone access.'); }
 });
 
-document.querySelectorAll('.map-controls button').forEach((button,index)=>button.addEventListener('click',()=>notify(['Zoom in is available when the live field view is connected.','Zoom out is available when the live field view is connected.','Field view expands when a camera feed is connected.'][index])));
-document.querySelectorAll('.outline-btn').forEach(button=>button.addEventListener('click',()=>notify('Device management will be available when the ESP32 connection is configured.')));
-document.querySelectorAll('.insight-empty .small-btn').forEach(button=>button.addEventListener('click',()=>notify('Image analysis is planned for the AI services connection.')));
-document.querySelectorAll('.field-bottom .small-btn').forEach(button=>button.addEventListener('click',()=>notify('No camera captures yet. Connect a camera or drone feed to review images.')));
-document.querySelectorAll('.text-button').forEach(button=>button.addEventListener('click',event=>{if(button.getAttribute('href')===null){event.preventDefault();notify('This section will open when its data source is connected.')}}));
+function setCameraMode(mode) {
+  const live = mode === 'live';
+  const image = mode === 'image';
+  $('#fieldIllustration').classList.toggle('hidden', live || image);
+  $('#cameraVideo').classList.toggle('hidden', !live);
+  $('#capturedImage').classList.toggle('hidden', !image);
+  $('#cameraOverlay').classList.toggle('hidden', !live);
+  $('#cameraEmpty').classList.toggle('hidden', live || image);
+  setText('fieldMode', live ? 'LIVE CAMERA' : image ? 'LOCAL PHOTO' : 'FIELD MAP');
+  setText('captureStatus', live ? 'Camera is on' : image ? 'Photo preview · stored on this device' : 'Camera is off');
+  setText('cameraStatusBadge', live ? 'CAMERA ON' : image ? 'PHOTO READY' : 'CAMERA OFF');
+}
+async function startCamera() {
+  $('#capturedImage').classList.add('hidden');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    setCameraMode('empty');
+    notify('Live camera needs a supported secure browser. Use Take photo on your phone instead.');
+    return;
+  }
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+    $('#cameraVideo').srcObject = cameraStream;
+    setCameraMode('live');
+    notify('Camera is on. The live preview stays in this browser.');
+  } catch (error) {
+    cameraStream = null;
+    setCameraMode('empty');
+    notify(error.name === 'NotAllowedError' ? 'Allow camera access in your browser, or use Take photo on your phone.' : 'Could not open the camera. Try Take photo on your phone.');
+  }
+}
+function stopCamera() {
+  if (cameraStream) cameraStream.getTracks().forEach(track => track.stop());
+  cameraStream = null;
+  $('#cameraVideo').srcObject = null;
+  setCameraMode('map');
+}
+function captureFromVideo() {
+  const video = $('#cameraVideo');
+  if (!cameraStream || !video.videoWidth) { $('#phoneCameraInput').click(); return; }
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video,0,0);
+  $('#capturedImage').src = canvas.toDataURL('image/jpeg',0.88);
+  setCameraMode('image');
+  notify('Photo captured locally. No image was uploaded or analysed.');
+}
+function showSelectedPhoto(file) {
+  if (!file || !file.type.startsWith('image/')) { notify('Choose an image from your camera or photo library.'); return; }
+  if (capturedObjectUrl) URL.revokeObjectURL(capturedObjectUrl);
+  capturedObjectUrl = URL.createObjectURL(file);
+  $('#capturedImage').src = capturedObjectUrl;
+  setCameraMode('image');
+  notify('Photo opened on this device. No image was uploaded or analysed.');
+}
+$('#startCamera').addEventListener('click', startCamera);
+$('#deviceCameraAction').addEventListener('click', () => { $('#field').scrollIntoView({behavior:'smooth'}); startCamera(); });
+$('#capturePhoto').addEventListener('click', captureFromVideo);
+$('#phoneCameraButton').addEventListener('click', () => $('#phoneCameraInput').click());
+$('#phoneCameraInput').addEventListener('change', event => { showSelectedPhoto(event.target.files[0]); event.target.value = ''; });
+$('#stopCamera').addEventListener('click', stopCamera);
+window.addEventListener('pagehide', () => { if (cameraStream) cameraStream.getTracks().forEach(track => track.stop()); });
+function setZoom(next) {
+  zoom = Math.max(1,Math.min(2.4,next));
+  const target = !$('#cameraVideo').classList.contains('hidden') ? $('#cameraVideo') : !$('#capturedImage').classList.contains('hidden') ? $('#capturedImage') : $('#fieldIllustration');
+  target.style.transform = 'scale(' + zoom + ')';
+  target.style.transformOrigin = 'center center';
+}
+$('#zoomIn').addEventListener('click', () => setZoom(zoom + 0.2));
+$('#zoomOut').addEventListener('click', () => setZoom(zoom - 0.2));
+$('#fitView').addEventListener('click', () => setZoom(1));
+
+function drawChart() {
+  const canvas = $('#trendChart');
+  if (!canvas) return;
+  const box = canvas.getBoundingClientRect();
+  if (box.width < 5 || box.height < 5) return;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(box.width * ratio);
+  canvas.height = Math.round(box.height * ratio);
+  const ctx = canvas.getContext('2d');
+  ctx.scale(ratio,ratio);
+  const width = box.width, height = box.height;
+  const meta = metricMeta[activeMetric];
+  const values = historySeries[activeMetric];
+  ctx.clearRect(0,0,width,height);
+  ctx.strokeStyle = '#2a372e';
+  ctx.lineWidth = 1;
+  for (let i=0;i<4;i++) {
+    const y = 4 + (height - 8) * i / 3;
+    ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(width,y); ctx.stroke();
+  }
+  const points = values.map((value,index) => ({
+    x:index * (width - 4) / (values.length - 1) + 2,
+    y:height - 5 - (Math.max(meta.min,Math.min(meta.max,value))-meta.min)/(meta.max-meta.min)*(height-12)
+  }));
+  const fill = ctx.createLinearGradient(0,0,0,height);
+  fill.addColorStop(0,meta.color + '48'); fill.addColorStop(1,meta.color + '00');
+  ctx.beginPath(); points.forEach((point,index) => index ? ctx.lineTo(point.x,point.y) : ctx.moveTo(point.x,point.y));
+  ctx.lineTo(width-2,height); ctx.lineTo(2,height); ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
+  ctx.beginPath(); points.forEach((point,index) => index ? ctx.lineTo(point.x,point.y) : ctx.moveTo(point.x,point.y));
+  ctx.strokeStyle=meta.color; ctx.lineWidth=2; ctx.lineJoin='round'; ctx.lineCap='round'; ctx.stroke();
+  const last=points[points.length-1];
+  ctx.beginPath(); ctx.arc(last.x,last.y,3.2,0,Math.PI*2); ctx.fillStyle=meta.color; ctx.fill();
+}
+$$('[data-metric]').forEach(button => button.addEventListener('click', () => {
+  activeMetric = button.dataset.metric;
+  $$('[data-metric]').forEach(item => item.classList.toggle('selected',item===button));
+  const meta = metricMeta[activeMetric];
+  setText('chartLegendName',meta.title);
+  const mid=(meta.min+meta.max)/2;
+  setText('chartYTop',formatNumber(meta.max) + meta.unit);
+  setText('chartYMid',formatNumber(mid) + meta.unit);
+  setText('chartYBottom',formatNumber(meta.min) + meta.unit);
+  drawChart();
+}));
+$$('.nav-link[href^="#"]').forEach(link => link.addEventListener('click', () => {
+  $$('.nav-link').forEach(item => item.classList.toggle('active',item===link));
+}));
+window.addEventListener('resize',drawChart);
+showDate();
+updateMetricView();
+updateConnectionView();
+beginPolling();
+
