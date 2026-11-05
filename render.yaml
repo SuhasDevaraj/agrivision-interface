@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: agrivision-interface
+    runtime: static
+    buildCommand: "echo 'Static HTML/CSS/JS site - no build step'"
+    staticPublishPath: .
