@@ -8,7 +8,7 @@ A responsive, dark farm operations dashboard built with static HTML, CSS and Jav
 - Sensor trend chart with moisture, soil-temperature and light views.
 - Optional ESP32 status polling and sensor updates.
 - Automatic five-minute samples from a connected farm ESP, stored in this browser for up to 31 days and shown as real seven-day trends. When available, old readings are imported from the ESP history API.
-- A once-per-day server-generated farm update built from automatically collected recent sensor history. General questions go to the secure AI server and current information is web-searched; replies are spoken through ElevenLabs when configured, or the laptop/browser speakers.
+- A once-per-day server-generated farm update built from automatically collected recent sensor history. Questions and scheme lookups can use OpenAI, Gemini or both, with current web sources and citations. Replies are spoken through ElevenLabs when configured, or the laptop/browser speakers.
 - Irrigation controls for two valves, pump start/stop and an emergency stop request. Controls stay locked until the farm controller returns valid status and sensor responses. Opening a valve or starting the pump requires an in-page confirmation; the command includes a 120-second limit.
 - On-demand camera preview through the browser, and a mobile photo picker that can open the phone's rear camera. Photos are only shown locally; they are not uploaded or analysed.
 - Typed farm questions and tap-to-speak voice input. Replies use browser speech recognition and speech synthesis when supported. The laptop browser uses its selected audio output, such as the laptop speakers.
@@ -41,7 +41,7 @@ The site is configured as a Render static site in `render.yaml`. The blueprint a
 - Town-level weather lookup and a 24-hour rain-probability summary using the Open-Meteo geocoding and forecast APIs. The town entered by the farmer is sent to Open-Meteo; no GPS location is requested. Forecast rain is a probability, not a guarantee.
 - Editable land profile, crop-planning questions, and a per-zone moisture review threshold. The initial 30% threshold is only a starter setting and must be calibrated for the crop, soil, sensor depth and sensor.
 - Selected plant/produce photo screening through the AI service, only after the farmer taps **Analyze selected plant photo**. The result is preliminary and is not a confirmed diagnosis.
-- AGMARKNET/data.gov.in daily mandi price lookup when the official API key and resource ID are configured. Reported wholesale modal prices are not guaranteed farm-gate offers.
+- AGMARKNET/data.gov.in daily market price lookup when the official API key and resource ID are configured. Reported wholesale modal prices are not guaranteed farm-gate offers.
 - Government schemes, PMFBY crop-insurance and mKisan official links. Eligibility is never inferred as confirmed.
 - Farm diary, harvest-quality notes, and imported drone-review notes saved in the current browser's local storage. They do not sync to other devices and can be removed in the dashboard. The automatic daily sensor update is based on ESP readings, not manually entered diary notes.
 - A hologram-style field view in the main dashboard, plus the separate phone display page. Touch, pointer, zoom and rotation controls are supported. A normal motion/PIR sensor cannot provide hand tracking. The view is not a true volumetric hologram.
@@ -55,11 +55,12 @@ The static website cannot safely store paid provider keys. In Render, create/syn
 Add provider credentials in the `agrivision-brain` service's **Environment** settings, never in this repository or the website:
 
 - `OPENAI_API_KEY` enables web-grounded farmer questions, crop planning and photo screening through the Responses API. `OPENAI_MODEL` defaults to `gpt-5.4-mini`.
+- `GEMINI_API_KEY` enables Gemini answers and a second-opinion view. `GEMINI_MODEL` defaults to `gemini-2.5-flash`; Gemini uses Google Search grounding for current information.
 - `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID` enable ElevenLabs speech. The browser still speaks when this is unavailable.
-- `DATA_GOV_API_KEY` and `DATA_GOV_RESOURCE_ID` enable live mandi price lookup from the official daily-price resource.
+- `DATA_GOV_API_KEY` and `DATA_GOV_RESOURCE_ID` enable live market-price lookup from the official daily-price resource.
 - `AGRI_ALLOWED_ORIGINS` can override the default CORS allowlist if the public site hostname changes; provide comma-separated exact origins.
 
-API calls are metered by their providers. The service has simple in-memory request caps (35 AI, 40 speech and 150 market requests per day) to limit accidental use, but they are not account authentication or a guaranteed spending limit. Configure usage limits with the providers. Render's free web service can sleep when idle, so the first request can take longer. A free service does not guarantee uptime.
+API calls are metered by their providers. When OpenAI + Gemini mode is selected, a question is sent to both providers and may use quota from each. The service has simple in-memory request caps (35 AI, 40 speech and 150 market requests per day) to limit accidental use, but they are not account authentication or a guaranteed spending limit. Configure usage limits with the providers. Render's free web service can sleep when idle, so the first request can take longer. A free service does not guarantee uptime.
 
 ## ESP hardware and safe irrigation
 
