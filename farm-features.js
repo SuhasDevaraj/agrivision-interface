@@ -4,9 +4,11 @@
   const memoryKey = 'agrivisionFarmMemoryV1';
   const profileKey = 'agrivisionFarmProfileV1';
   const weatherKey = 'agrivisionWeatherLocationV1';
+  const dailyUpdateKey = 'agrivisionDailyUpdateV1';
   let forecast = null;
   let apiHealth = null;
   let droneObjectUrl = null;
+  let dailyUpdateInFlight = false;
 
   const parse = (value, fallback) => { try { return JSON.parse(value) ?? fallback; } catch { return fallback; } };
   const getProfile = () => parse(localStorage.getItem(profileKey), {});
@@ -22,7 +24,7 @@
     node.textContent = text;
     node.classList.toggle('live', live);
   }
-  function currentContext() {
+  function currentContext(extra = {}) {
     const sensors = typeof farmData === 'undefined' ? {} : {
       source:roleState.farm ? 'live ESP readings' : 'sample data',
       zoneAMoisturePercent:farmData.moistureA,
@@ -41,7 +43,7 @@
       nextRainWindow:forecast.nextRain,
       updatedAt:forecast.updatedAt,
       note:'Forecast estimates are uncertain.'
-    } : null, localDate:new Date().toLocaleDateString('en-IN') };
+    } : null, localDate:new Date().toLocaleDateString('en-IN'), ...extra };
   }
 
   async function checkBrain() {
@@ -75,13 +77,60 @@
     }
   }
 
+  function localDayKey() {
+    const now = new Date();
+    return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+  }
+  function showDailyUpdate(data) {
+    if (!data) return;
+    renderAnswer($('#dailyUpdateResult'),data);
+    putText($('#dailyUpdateStatus'),'Server update · ' + new Date(data.updatedAt || Date.now()).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'}));
+  }
+  async function refreshDailyUpdate(force = false) {
+    if (dailyUpdateInFlight) return;
+    let saved = parse(localStorage.getItem(dailyUpdateKey),null);
+    const today = localDayKey();
+    if (!force && saved?.date === today && saved.answer) {
+      showDailyUpdate(saved);
+      return;
+    }
+    if (!force && localStorage.getItem('agrivisionDailyUpdateAttemptDate') === today) return;
+    const summary = window.getAgriSensorHistorySummary?.(7);
+    if (!summary?.readingCount) {
+      putText($('#dailyUpdateStatus'),'Waiting for automatically recorded ESP sensor readings');
+      if (force) putText($('#dailyUpdateResult'),'No recorded ESP history is available yet. Connect the farm controller; AgriVision will collect sensor readings automatically and build this update from them.');
+      return;
+    }
+    if (!apiHealth) await checkBrain();
+    if (!apiHealth?.aiReady) {
+      putText($('#dailyUpdateStatus'),'The secure AI service needs its key before it can prepare updates');
+      if (force) putText($('#dailyUpdateResult'),'The farm server is reachable, but its AI provider key is not configured. Sensor history continues saving on this device.');
+      return;
+    }
+    dailyUpdateInFlight = true;
+    localStorage.setItem('agrivisionDailyUpdateAttemptDate',today);
+    putText($('#dailyUpdateStatus'),'Reviewing recent farm readings with the secure server…');
+    const context = currentContext({sensorHistory:summary});
+    const question = 'Prepare today’s concise AgriVision farm update from the supplied automatic sensor-history records for the past ' + summary.periodDays + ' days. Report any moisture pattern in Zones A and B separately, soil-temperature context and observed rain readings, then give practical checks for today. The history is aggregated by day; mention its reading count and date coverage. Clearly say when there are too few days or readings for a reliable trend. Use the supplied farm profile and forecast only when present. Do not use manually written diary notes as sensor evidence, invent field conditions, claim irrigation was performed, or give unverified crop, disease, price, scheme or subsidy claims.';
+    try {
+      const data = await askBrain(question,{target:$('#dailyUpdateResult'),context});
+      if (data) {
+        saved = {date:today,updatedAt:new Date().toISOString(),answer:data.answer,citations:data.citations || []};
+        localStorage.setItem(dailyUpdateKey,JSON.stringify(saved));
+        showDailyUpdate(saved);
+      } else putText($('#dailyUpdateStatus'),'The server could not prepare today’s update · tap Refresh update to try again');
+    } finally { dailyUpdateInFlight = false; }
+  }
+  $('#refreshDailyUpdate').addEventListener('click',() => refreshDailyUpdate(true));
+  window.addEventListener('agri-history-updated',() => refreshDailyUpdate(false));
+
   async function askBrain(question, options = {}) {
     const target = options.target === 'assistant' ? $('#assistantResponse #responseText') : options.target;
     if (target && options.target !== 'assistant') putText(target,'Checking current information…');
     try {
       const response = await fetch(apiBase() + '/api/brain', {
         method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({ question, context:currentContext(), image:options.image || undefined }),
+        body:JSON.stringify({ question, context:options.context || currentContext(), image:options.image || undefined }),
         signal:AbortSignal.timeout(100000)
       });
       const data = await response.json().catch(() => ({}));
@@ -98,7 +147,14 @@
           responseBox.append(statusLine);
         }
         const browserFallback = () => {
-          if (window.speechSynthesis && 'SpeechSynthesisUtterance' in window) window.speechSynthesis.speak(new SpeechSynthesisUtterance(data.answer));
+          if (window.speechSynthesis && 'SpeechSynthesisUtterance' in window) {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(data.answer);
+            utterance.lang = 'en-IN'; utterance.rate = 0.95;
+            utterance.onstart = () => putText($('#speakerStatus'),'Speaking through this device');
+            utterance.onend = () => putText($('#speakerStatus'),'Voice replies use this device');
+            window.speechSynthesis.speak(utterance);
+          }
         };
         if (window.speakFarmReply) window.speakFarmReply(data.answer,browserFallback);
         else browserFallback();
@@ -464,5 +520,5 @@
   stage.addEventListener('wheel',event => { event.preventDefault(); scale=Math.max(.65,Math.min(3,scale+(event.deltaY < 0 ? .08 : -.08))); drawHolo(); },{passive:false});
   setInterval(drawHolo,3500);
 
-  checkBrain();
+  checkBrain().then(() => refreshDailyUpdate(false));
 })();

@@ -10,11 +10,14 @@ let pollingTimer = null;
 const sample = { moistureA:38, moistureB:29, soilTemperatureC:22.4, roomTemperatureC:27.8, lightLux:8240, raining:false, valves:{A:false,B:false}, motorRunning:false };
 const farmData = { ...sample };
 const roleState = { farm:false, lens:false, gesture:false };
-const historySeries = {
-  moisture:[42,41,43,40,38,39,37,36,38,35,36,34,35,33,34,32,34,33,31,34],
-  soilTemp:[21.8,21.9,22.0,22.0,22.1,22.2,22.1,22.3,22.2,22.3,22.4,22.3,22.5,22.4,22.4,22.5,22.4,22.3,22.4,22.4],
-  light:[5100,5600,6400,7100,7500,8200,8600,9100,8900,9300,8700,8400,7900,8200,7800,8000,8450,8250,8100,8240]
-};
+const historyKey = 'agrivisionSensorHistoryV1';
+const historySampleInterval = 5 * 60 * 1000;
+let historyRecords = (() => {
+  try {
+    const value = JSON.parse(localStorage.getItem(historyKey) || '[]');
+    return Array.isArray(value) ? value.filter(item => item && Number.isFinite(Date.parse(item.timestamp))).slice(-9000) : [];
+  } catch { return []; }
+})();
 const metricMeta = {
   moisture:{ title:'Soil moisture', color:'#a6df70', min:15, max:55, unit:'%' },
   soilTemp:{ title:'Soil temperature', color:'#74b8e1', min:15, max:35, unit:'°C' },
@@ -127,19 +130,139 @@ function updateConnectionView() {
   updateValves();
 }
 function parseMoisture(payload, zone) {
+  const numeric = value => value === undefined || value === null || value === '' ? NaN : Number(value);
   const letter = zone;
   const lower = zone.toLowerCase();
   if (Array.isArray(payload.soilMoisture)) {
     const row = payload.soilMoisture.find(item => String(item.zone || item.id || '').toUpperCase().endsWith(letter));
-    if (row) return Number(row.value ?? row.percent ?? row.moisture);
+    if (row) return numeric(row.value ?? row.percent ?? row.moisture);
   }
   if (payload.soilMoisture && !Array.isArray(payload.soilMoisture)) {
     const row = payload.soilMoisture[letter] ?? payload.soilMoisture[lower];
-    if (row !== undefined) return Number(typeof row === 'object' ? row.value ?? row.percent : row);
+    if (row !== undefined) return numeric(typeof row === 'object' ? row.value ?? row.percent : row);
   }
   const key = letter === 'A' ? ['soilMoistureA','moistureA','zoneA'] : ['soilMoistureB','moistureB','zoneB'];
-  for (const name of key) if (payload[name] !== undefined) return Number(typeof payload[name] === 'object' ? payload[name].value ?? payload[name].percent : payload[name]);
+  for (const name of key) if (payload[name] !== undefined) return numeric(typeof payload[name] === 'object' ? payload[name].value ?? payload[name].percent : payload[name]);
   return undefined;
+}
+function normalizeHistoryRecord(input) {
+  if (!input || typeof input !== 'object') return null;
+  const source = input.sensors && typeof input.sensors === 'object' ? {...input,...input.sensors} : input;
+  const timestamp = source.timestamp || source.recordedAt || source.createdAt || source.at || source.time || source.updatedAt;
+  const date = timestamp ? new Date(timestamp) : null;
+  if (!date || !Number.isFinite(date.getTime())) return null;
+  const a = parseMoisture(source,'A'), b = parseMoisture(source,'B');
+  const numeric = value => value === undefined || value === null || value === '' ? NaN : Number(value);
+  const soil = numeric(source.soilTemperatureC ?? source.soilTempC ?? source.soilTemperature);
+  const room = numeric(source.roomTemperatureC ?? source.roomTempC ?? source.roomTemperature);
+  const lux = numeric(source.lightLux ?? source.lux ?? source.light);
+  const rainValue = source.raining ?? source.rain;
+  const record = {
+    timestamp:date.toISOString(), moistureA:Number.isFinite(a) ? Math.max(0,Math.min(100,a)) : null,
+    moistureB:Number.isFinite(b) ? Math.max(0,Math.min(100,b)) : null,
+    soilTemperatureC:Number.isFinite(soil) ? soil : null,
+    roomTemperatureC:Number.isFinite(room) ? room : null,
+    lightLux:Number.isFinite(lux) ? lux : null,
+    raining:rainValue === undefined ? null : (typeof rainValue === 'string' ? /wet|rain|true|1/i.test(rainValue) : Boolean(rainValue)),
+    valves:source.valves && typeof source.valves === 'object' ? {A:Boolean(source.valves.A ?? source.valves.zoneA),B:Boolean(source.valves.B ?? source.valves.zoneB)} : null,
+    motorRunning:source.motorRunning === undefined ? null : Boolean(source.motorRunning)
+  };
+  return [record.moistureA,record.moistureB,record.soilTemperatureC,record.roomTemperatureC,record.lightLux,record.raining].some(value => value !== null) ? record : null;
+}
+function persistHistory() {
+  const cutoff = Date.now() - 31 * 24 * 60 * 60 * 1000;
+  historyRecords = historyRecords
+    .filter(item => Date.parse(item.timestamp) >= cutoff)
+    .sort((a,b) => Date.parse(a.timestamp) - Date.parse(b.timestamp))
+    .slice(-9000);
+  try { localStorage.setItem(historyKey,JSON.stringify(historyRecords)); } catch { /* Keep current session usable if browser storage is full. */ }
+  updateHistoryView();
+  window.dispatchEvent(new CustomEvent('agri-history-updated'));
+}
+function mergeHistory(items) {
+  if (!Array.isArray(items)) return 0;
+  const byTime = new Map(historyRecords.map(item => [Date.parse(item.timestamp),item]));
+  let added = 0;
+  for (const item of items) {
+    const record = normalizeHistoryRecord(item);
+    if (!record) continue;
+    const key = Date.parse(record.timestamp);
+    if (!byTime.has(key)) added++;
+    byTime.set(key,{...(byTime.get(key) || {}),...record});
+  }
+  historyRecords = [...byTime.values()];
+  if (added) persistHistory();
+  return added;
+}
+function recordFarmSample() {
+  if (!roleState.farm) return;
+  const latest = historyRecords.length ? Date.parse(historyRecords[historyRecords.length-1].timestamp) : 0;
+  if (Date.now() - latest < historySampleInterval) return;
+  mergeHistory([{
+    timestamp:new Date().toISOString(), moistureA:farmData.moistureA, moistureB:farmData.moistureB,
+    soilTemperatureC:farmData.soilTemperatureC, roomTemperatureC:farmData.roomTemperatureC,
+    lightLux:farmData.lightLux, raining:farmData.raining, valves:farmData.valves, motorRunning:farmData.motorRunning
+  }]);
+}
+function historyValue(record, metric) {
+  if (metric === 'moisture') {
+    const values = [record.moistureA,record.moistureB].filter(Number.isFinite);
+    return values.length ? values.reduce((sum,value) => sum + value,0) / values.length : null;
+  }
+  return metric === 'soilTemp' ? record.soilTemperatureC : record.lightLux;
+}
+function updateHistoryView() {
+  if (!$('#trendChart')) return;
+  const day = 24 * 60 * 60 * 1000;
+  const visible = historyRecords.filter(item => Date.parse(item.timestamp) >= Date.now() - 7 * day);
+  const samples = visible.map(item => historyValue(item,activeMetric)).filter(Number.isFinite);
+  const note = $('#historyStatus');
+  if (note) note.textContent = samples.length
+    ? 'Saved on this device · ' + samples.length + ' ESP readings in the past 7 days'
+    : historyRecords.length
+      ? 'No ' + metricMeta[activeMetric].title.toLowerCase() + ' readings are present in the saved history yet'
+      : 'Automatic history begins when the farm ESP is online. Past ESP records are imported when its history API is available.';
+  const now = new Date();
+  ['chartDate1','chartDate2','chartDate3','chartDate4'].forEach((id,index) => {
+    const date = new Date(now.getTime() - (6 - index * 2) * 24 * 60 * 60 * 1000);
+    setText(id,date.toLocaleDateString('en-IN',{day:'numeric',month:'short'}));
+  });
+  drawChart();
+}
+window.getAgriSensorHistorySummary = (days = 7) => {
+  const span = Math.max(1,Math.min(31,Number(days) || 7));
+  const cutoff = Date.now() - span * 24 * 60 * 60 * 1000;
+  const records = historyRecords.filter(item => Date.parse(item.timestamp) >= cutoff);
+  const groups = new Map();
+  const average = values => values.length ? Math.round(values.reduce((sum,value) => sum + value,0) / values.length * 10) / 10 : null;
+  for (const record of records) {
+    const date = record.timestamp.slice(0,10);
+    if (!groups.has(date)) groups.set(date,[]);
+    groups.get(date).push(record);
+  }
+  const daily = [...groups.entries()].sort(([a],[b]) => a.localeCompare(b)).map(([date,rows]) => {
+    const values = key => rows.map(row => row[key]).filter(Number.isFinite);
+    const a = values('moistureA'), b = values('moistureB');
+    return {
+      date, readings:rows.length, zoneAMoistureAveragePercent:average(a), zoneAMoistureMinPercent:a.length ? Math.min(...a) : null,
+      zoneBMoistureAveragePercent:average(b), zoneBMoistureMinPercent:b.length ? Math.min(...b) : null,
+      soilTemperatureAverageC:average(values('soilTemperatureC')), roomTemperatureAverageC:average(values('roomTemperatureC')),
+      lightAverageLux:average(values('lightLux')), rainDetectedReadings:rows.filter(row => row.raining === true).length
+    };
+  });
+  return {source:'automatically saved ESP sensor readings; no manually entered history',periodDays:span,readingCount:records.length,firstReading:records[0]?.timestamp || null,lastReading:records.at(-1)?.timestamp || null,daily};
+};
+async function importControllerHistory() {
+  const now = new Date();
+  const today = [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+  if (localStorage.getItem('agrivisionHistoryBackfillDate') === today) return;
+  localStorage.setItem('agrivisionHistoryBackfillDate',today);
+  try {
+    const result = await apiRequest('farm','/api/history?days=30');
+    const rows = result.samples || result.records || result.history || result.data;
+    const added = mergeHistory(rows);
+    if (added) notify('Imported ' + added + ' past sensor readings from the farm controller.');
+  } catch { /* Older firmware may not offer stored history; live capture starts now. */ }
 }
 function applySensors(payload) {
   const a = parseMoisture(payload, 'A');
@@ -149,18 +272,15 @@ function applySensors(payload) {
   const soil = payload.soilTemperatureC ?? payload.soilTempC ?? payload.soilTemperature;
   const room = payload.roomTemperatureC ?? payload.roomTempC ?? payload.roomTemperature;
   const lux = payload.lightLux ?? payload.lux ?? payload.light;
-  if (soil !== undefined) farmData.soilTemperatureC = Number(soil);
-  if (room !== undefined) farmData.roomTemperatureC = Number(room);
-  if (lux !== undefined) farmData.lightLux = Number(lux);
+  if (soil !== undefined && soil !== null && Number.isFinite(Number(soil))) farmData.soilTemperatureC = Number(soil);
+  if (room !== undefined && room !== null && Number.isFinite(Number(room))) farmData.roomTemperatureC = Number(room);
+  if (lux !== undefined && lux !== null && Number.isFinite(Number(lux))) farmData.lightLux = Number(lux);
   if (payload.raining !== undefined) farmData.raining = Boolean(payload.raining);
   else if (payload.rain !== undefined) farmData.raining = typeof payload.rain === 'string' ? /wet|rain/i.test(payload.rain) : Boolean(payload.rain);
   if (payload.valves) farmData.valves = {A:Boolean(payload.valves.A ?? payload.valves.zoneA),B:Boolean(payload.valves.B ?? payload.valves.zoneB)};
   if (payload.valveAOpen !== undefined) farmData.valves.A = Boolean(payload.valveAOpen);
   if (payload.valveBOpen !== undefined) farmData.valves.B = Boolean(payload.valveBOpen);
   if (payload.motorRunning !== undefined) farmData.motorRunning = Boolean(payload.motorRunning);
-  const series = historySeries[activeMetric];
-  const current = activeMetric === 'moisture' ? (farmData.moistureA + farmData.moistureB) / 2 : activeMetric === 'soilTemp' ? farmData.soilTemperatureC : farmData.lightLux;
-  if (series) { series.shift(); series.push(Number(current)); }
   updateMetricView();
 }
 function urlFor(role, path) {
@@ -208,6 +328,9 @@ async function pollRole(role) {
       setRoleBadge('farm','ONLINE',true);
       setText('farmFirmware', status.firmware || status.deviceId || 'Farm controller');
       setText('farmLastSeen', status.updatedAt ? new Date(status.updatedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) : 'just now');
+      roleState.farm = true;
+      recordFarmSample();
+      importControllerHistory();
     } else if (role === 'lens') {
       const lensSensors = await apiRequest(role, '/api/sensors').catch(() => ({}));
       setRoleBadge('lens','ESP ONLINE',true);
@@ -491,7 +614,10 @@ function drawChart() {
   ctx.scale(ratio,ratio);
   const width = box.width, height = box.height;
   const meta = metricMeta[activeMetric];
-  const values = historySeries[activeMetric];
+  const records = historyRecords.filter(item => Date.parse(item.timestamp) >= Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const source = records.map(item => ({time:Date.parse(item.timestamp),value:historyValue(item,activeMetric)})).filter(item => Number.isFinite(item.value));
+  const stride = Math.max(1,Math.ceil(source.length / 60));
+  const values = source.filter((item,index) => index % stride === 0 || index === source.length - 1);
   ctx.clearRect(0,0,width,height);
   ctx.strokeStyle = '#2a372e';
   ctx.lineWidth = 1;
@@ -499,16 +625,19 @@ function drawChart() {
     const y = 4 + (height - 8) * i / 3;
     ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(width,y); ctx.stroke();
   }
-  const points = values.map((value,index) => ({
-    x:index * (width - 4) / (values.length - 1) + 2,
-    y:height - 5 - (Math.max(meta.min,Math.min(meta.max,value))-meta.min)/(meta.max-meta.min)*(height-12)
+  if (!values.length) return;
+  const points = values.map((item,index) => ({
+    x:Math.max(2,Math.min(width - 2,(item.time - (Date.now() - 7 * 24 * 60 * 60 * 1000)) / (7 * 24 * 60 * 60 * 1000) * (width - 4) + 2)),
+    y:height - 5 - (Math.max(meta.min,Math.min(meta.max,item.value))-meta.min)/(meta.max-meta.min)*(height-12)
   }));
-  const fill = ctx.createLinearGradient(0,0,0,height);
-  fill.addColorStop(0,meta.color + '48'); fill.addColorStop(1,meta.color + '00');
-  ctx.beginPath(); points.forEach((point,index) => index ? ctx.lineTo(point.x,point.y) : ctx.moveTo(point.x,point.y));
-  ctx.lineTo(width-2,height); ctx.lineTo(2,height); ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
-  ctx.beginPath(); points.forEach((point,index) => index ? ctx.lineTo(point.x,point.y) : ctx.moveTo(point.x,point.y));
-  ctx.strokeStyle=meta.color; ctx.lineWidth=2; ctx.lineJoin='round'; ctx.lineCap='round'; ctx.stroke();
+  if (points.length > 1) {
+    const fill = ctx.createLinearGradient(0,0,0,height);
+    fill.addColorStop(0,meta.color + '48'); fill.addColorStop(1,meta.color + '00');
+    ctx.beginPath(); points.forEach((point,index) => index ? ctx.lineTo(point.x,point.y) : ctx.moveTo(point.x,point.y));
+    ctx.lineTo(width-2,height); ctx.lineTo(2,height); ctx.closePath(); ctx.fillStyle=fill; ctx.fill();
+    ctx.beginPath(); points.forEach((point,index) => index ? ctx.lineTo(point.x,point.y) : ctx.moveTo(point.x,point.y));
+    ctx.strokeStyle=meta.color; ctx.lineWidth=2; ctx.lineJoin='round'; ctx.lineCap='round'; ctx.stroke();
+  }
   const last=points[points.length-1];
   ctx.beginPath(); ctx.arc(last.x,last.y,3.2,0,Math.PI*2); ctx.fillStyle=meta.color; ctx.fill();
 }
@@ -522,6 +651,7 @@ $$('[data-metric]').forEach(button => button.addEventListener('click', () => {
   setText('chartYMid',formatNumber(mid) + meta.unit);
   setText('chartYBottom',formatNumber(meta.min) + meta.unit);
   drawChart();
+  updateHistoryView();
 }));
 $$('.nav-link[href^="#"]').forEach(link => link.addEventListener('click', () => {
   $$('.nav-link').forEach(item => item.classList.toggle('active',item===link));
@@ -530,4 +660,5 @@ window.addEventListener('resize',drawChart);
 showDate();
 updateMetricView();
 updateConnectionView();
+updateHistoryView();
 beginPolling();

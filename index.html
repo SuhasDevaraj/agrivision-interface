@@ -161,9 +161,13 @@
     <section class="lower-grid">
       <article class="surface trends-panel">
         <div class="surface-heading"><div><div class="eyebrow">SENSOR HISTORY</div><h2>Parameter trends</h2></div><div class="range-tabs" role="group" aria-label="Choose sensor trend"><button class="selected" data-metric="moisture">Moisture</button><button data-metric="soilTemp">Soil temp</button><button data-metric="light">Light</button></div></div>
-        <div class="chart-legend"><span><i class="legend-green"></i><b id="chartLegendName">Soil moisture</b></span><span class="chart-period">Recent readings · demo history until ESP connects</span></div>
+        <div class="chart-legend"><span><i class="legend-green"></i><b id="chartLegendName">Soil moisture</b></span><span class="chart-period" id="historyStatus">Waiting for live sensor history</span></div>
         <div class="chart-wrap"><div class="chart-y"><span id="chartYTop">50%</span><span id="chartYMid">35%</span><span id="chartYBottom">20%</span></div><canvas id="trendChart" aria-label="Recent sensor trend chart"></canvas></div>
-        <div class="chart-x"><span>6:00</span><span>9:00</span><span>12:00</span><span>15:00</span><span>18:00</span></div>
+        <div class="chart-x"><span id="chartDate1">—</span><span id="chartDate2">—</span><span id="chartDate3">—</span><span id="chartDate4">Today</span></div>
+        <div class="daily-update-box">
+          <div class="daily-update-heading"><div><b>Farm daily update</b><small id="dailyUpdateStatus">Checking the secure farm brain…</small></div><button class="outline-button compact" id="refreshDailyUpdate" type="button">Refresh update</button></div>
+          <div class="daily-update-result" id="dailyUpdateResult" aria-live="polite">When live sensor records are available, AgriVision reviews the recent days and prepares an update through the farm server.</div>
+        </div>
       </article>
 
       <article class="surface irrigation-panel" id="irrigation">

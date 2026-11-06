@@ -7,12 +7,14 @@ A responsive, dark farm operations dashboard built with static HTML, CSS and Jav
 - Dashboard cards for two soil moisture zones, soil temperature, room temperature, light level and rain sensor state.
 - Sensor trend chart with moisture, soil-temperature and light views.
 - Optional ESP32 status polling and sensor updates.
+- Automatic five-minute samples from a connected farm ESP, stored in this browser for up to 31 days and shown as real seven-day trends. When available, old readings are imported from the ESP history API.
+- A once-per-day server-generated farm update built from automatically collected recent sensor history. General questions go to the secure AI server and current information is web-searched; replies are spoken through ElevenLabs when configured, or the laptop/browser speakers.
 - Irrigation controls for two valves, pump start/stop and an emergency stop request. Controls stay locked until the farm controller returns valid status and sensor responses. Opening a valve or starting the pump requires an in-page confirmation; the command includes a 120-second limit.
 - On-demand camera preview through the browser, and a mobile photo picker that can open the phone's rear camera. Photos are only shown locally; they are not uploaded or analysed.
 - Typed farm questions and tap-to-speak voice input. Replies use browser speech recognition and speech synthesis when supported. The laptop browser uses its selected audio output, such as the laptop speakers.
 - A phone display page with touch controls for pan, zoom and rotation.
 
-Readings are clearly marked as sample data until a farm controller responds. Voice answers are local rule-based replies based on the displayed readings; they are not an AI service. Forecasts, crop diagnosis, market prices and government scheme lookups are not connected.
+Readings are clearly marked as sample data until a farm controller responds. Live sensor questions are answered from the current readings in the browser; general, current-information and farm-advice questions use the secure server when its AI key is configured. Browser speech works without ElevenLabs. A daily server update needs saved ESP history and a configured AI provider key.
 
 ## ESP32 API contract
 
@@ -20,6 +22,7 @@ Enter an API base URL for each controller through **Connection setup**. Farm con
 
 - `GET /api/status` → `{"online":true,"deviceId":"farm-esp32","firmware":"1.0.0","updatedAt":"2026-11-06T01:00:00+05:30"}`
 - `GET /api/sensors` → `{"soilMoisture":{"A":38,"B":29},"soilTemperatureC":22.4,"roomTemperatureC":27.8,"lightLux":8240,"raining":false,"valves":{"A":false,"B":false},"motorRunning":false}`
+- Optional `GET /api/history?days=30` → `{"samples":[{"timestamp":"2026-11-05T10:00:00Z","soilMoisture":{"A":38,"B":29},"soilTemperatureC":22.4,"roomTemperatureC":27.8,"lightLux":8240,"raining":false}]}`. This lets the dashboard import records previously retained by the farm controller. If firmware does not expose it, the browser starts collecting readings from the time it connects; it cannot recover earlier data that was never stored.
 - `POST /api/valves/A` or `POST /api/valves/B` with `{"open":true,"durationSeconds":120}` (closing uses `{"open":false,"durationSeconds":0}`)
 - `POST /api/motor` with `{"running":true,"durationSeconds":120}`
 - `POST /api/emergency-stop` with `{"stop":true}`
@@ -40,7 +43,7 @@ The site is configured as a Render static site in `render.yaml`. The blueprint a
 - Selected plant/produce photo screening through the AI service, only after the farmer taps **Analyze selected plant photo**. The result is preliminary and is not a confirmed diagnosis.
 - AGMARKNET/data.gov.in daily mandi price lookup when the official API key and resource ID are configured. Reported wholesale modal prices are not guaranteed farm-gate offers.
 - Government schemes, PMFBY crop-insurance and mKisan official links. Eligibility is never inferred as confirmed.
-- Farm diary, harvest-quality notes, and imported drone-review notes saved in the current browser's local storage. They do not sync to other devices and can be removed in the dashboard.
+- Farm diary, harvest-quality notes, and imported drone-review notes saved in the current browser's local storage. They do not sync to other devices and can be removed in the dashboard. The automatic daily sensor update is based on ESP readings, not manually entered diary notes.
 - A hologram-style field view in the main dashboard, plus the separate phone display page. Touch, pointer, zoom and rotation controls are supported. A normal motion/PIR sensor cannot provide hand tracking. The view is not a true volumetric hologram.
 - The dashboard can create a private, read-only phone-display link. When the live farm ESP is connected, only sensor and actuator-state readings are relayed through short-lived in-memory service state; the phone view refreshes them. Camera images, drone files, diary notes and location are not shared through this link. Pairing stops if the laptop dashboard closes or the service sleeps.
 - Drone images and videos can be previewed locally. No drone stream, flight control or automated aerial review is connected without the drone's own compatible camera/feed protocol.
